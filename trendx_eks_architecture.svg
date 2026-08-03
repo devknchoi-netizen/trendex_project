@@ -1,0 +1,123 @@
+<svg viewBox="0 0 1240 820" xmlns="http://www.w3.org/2000/svg" font-family="'Helvetica Neue', Arial, 'Apple SD Gothic Neo', sans-serif" role="img" aria-labelledby="ttl desc">
+  <title id="ttl">TrendX ETF Dashboard — EKS 컨테이너 네이티브 아키텍처</title>
+  <desc id="desc">싱가포르 리전 2AZ, EKS 기반 컨테이너 아키텍처. v1 인프라, v2 컨테이너, v3 CI/CD, v4 모니터링을 통합한 구성도.</desc>
+
+  <defs>
+    <marker id="mBlue" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#1565C0"/></marker>
+    <marker id="mGreen" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#2E7D32"/></marker>
+    <marker id="mOrange" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#E8710A"/></marker>
+    <marker id="mGray" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#607D8B"/></marker>
+    <marker id="mPurple" markerWidth="9" markerHeight="9" refX="7" refY="3" orient="auto" markerUnits="userSpaceOnUse"><path d="M0,0 L7,3 L0,6 Z" fill="#6A1B9A"/></marker>
+  </defs>
+
+  <rect x="0" y="0" width="1240" height="820" fill="#F7F8FA"/>
+
+  <!-- header -->
+  <text x="40" y="40" font-size="22" font-weight="700" fill="#232F3E">TrendX · ETF Dashboard — EKS 컨테이너 네이티브 아키텍처</text>
+  <text x="40" y="63" font-size="13" fill="#5f6b7a">싱가포르 리전 ap-southeast-1 · 가용영역 a / c 2중화 · Terraform으로 프로비저닝</text>
+
+  <!-- ===== TOP: User + CI/CD ===== -->
+  <!-- User -->
+  <rect x="40" y="86" width="170" height="52" rx="8" fill="#37474F"/>
+  <text x="125" y="108" text-anchor="middle" font-size="14" font-weight="700" fill="#fff">사용자 (브라우저)</text>
+  <text x="125" y="125" text-anchor="middle" font-size="10.5" fill="#cfd8dc">ETF Dashboard</text>
+
+  <!-- CI/CD band -->
+  <rect x="292" y="78" width="600" height="72" rx="10" fill="#E8F5E9" stroke="#A5D6A7"/>
+  <text x="304" y="94" font-size="11" font-weight="700" fill="#2E7D32">CI/CD 파이프라인 (v3)</text>
+  <rect x="300" y="100" width="120" height="42" rx="6" fill="#2E7D32"/><text x="360" y="126" text-anchor="middle" font-size="12.5" font-weight="700" fill="#fff">GitHub</text>
+  <rect x="440" y="100" width="140" height="42" rx="6" fill="#2E7D32"/><text x="510" y="120" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">GitHub Actions</text><text x="510" y="134" text-anchor="middle" font-size="9.5" fill="#d7ecd8">build · test</text>
+  <rect x="600" y="100" width="120" height="42" rx="6" fill="#2E7D32"/><text x="660" y="120" text-anchor="middle" font-size="12.5" font-weight="700" fill="#fff">ECR</text><text x="660" y="134" text-anchor="middle" font-size="9.5" fill="#d7ecd8">이미지 저장소</text>
+  <rect x="740" y="100" width="140" height="42" rx="6" fill="#2E7D32"/><text x="810" y="120" text-anchor="middle" font-size="12.5" font-weight="700" fill="#fff">ArgoCD</text><text x="810" y="134" text-anchor="middle" font-size="9.5" fill="#d7ecd8">GitOps 배포</text>
+  <line x1="420" y1="121" x2="438" y2="121" stroke="#2E7D32" stroke-width="2" marker-end="url(#mGreen)"/>
+  <line x1="580" y1="121" x2="598" y2="121" stroke="#2E7D32" stroke-width="2" marker-end="url(#mGreen)"/>
+  <line x1="720" y1="121" x2="738" y2="121" stroke="#2E7D32" stroke-width="2" marker-end="url(#mGreen)"/>
+
+  <!-- ===== VPC ===== -->
+  <rect x="40" y="170" width="830" height="536" rx="12" fill="none" stroke="#232F3E" stroke-width="2"/>
+  <text x="54" y="192" font-size="13" font-weight="700" fill="#232F3E">VPC 10.0.0.0/16 · ap-southeast-1</text>
+  <text x="250" y="192" text-anchor="middle" font-size="10.5" font-weight="700" fill="#9aa4b2">◀ AZ-a (1a)</text>
+  <text x="600" y="192" text-anchor="middle" font-size="10.5" font-weight="700" fill="#9aa4b2">AZ-c (1c) ▶</text>
+
+  <!-- Public subnet band -->
+  <rect x="54" y="202" width="802" height="66" rx="8" fill="#E6F4EA"/>
+  <text x="64" y="217" font-size="10" font-weight="700" fill="#188038">PUBLIC SUBNET</text>
+  <rect x="96" y="220" width="250" height="42" rx="6" fill="#1976D2"/><text x="221" y="238" text-anchor="middle" font-size="13.5" font-weight="700" fill="#fff">ALB (Ingress)</text><text x="221" y="253" text-anchor="middle" font-size="9.5" fill="#dbeafe">+ WAF · HTTPS(ACM)</text>
+  <rect x="660" y="220" width="160" height="42" rx="6" fill="#607D8B"/><text x="740" y="238" text-anchor="middle" font-size="12.5" font-weight="700" fill="#fff">NAT Gateway</text><text x="740" y="253" text-anchor="middle" font-size="9.5" fill="#e3e8ec">아웃바운드 (AZ별 1개)</text>
+
+  <!-- EKS cluster -->
+  <rect x="54" y="280" width="720" height="272" rx="10" fill="#EAF1FB" stroke="#326CE5" stroke-width="2"/>
+  <text x="66" y="300" font-size="12" font-weight="700" fill="#1a49a8">⎈ EKS Cluster — Managed Node Group (private subnet · 2AZ)</text>
+
+  <!-- WEB deployment -->
+  <text x="414" y="322" text-anchor="middle" font-size="10.5" font-weight="700" fill="#5f6b7a">WEB Deployment · HPA (min 2)</text>
+  <rect x="150" y="328" width="150" height="46" rx="6" fill="#1565C0"/><text x="225" y="348" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">WEB Pod</text><text x="225" y="363" text-anchor="middle" font-size="9.5" fill="#cfe0f7">nginx · AZ-a</text>
+  <rect x="528" y="328" width="150" height="46" rx="6" fill="#1565C0"/><text x="603" y="348" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">WEB Pod</text><text x="603" y="363" text-anchor="middle" font-size="9.5" fill="#cfe0f7">nginx · AZ-c</text>
+
+  <!-- Service -->
+  <rect x="200" y="388" width="428" height="34" rx="6" fill="#42A5F5"/><text x="414" y="410" text-anchor="middle" font-size="12" font-weight="700" fill="#0d2b4e">Kubernetes Service (ClusterIP) · 내부 로드밸런싱</text>
+
+  <!-- WAS deployment -->
+  <text x="414" y="440" text-anchor="middle" font-size="10.5" font-weight="700" fill="#5f6b7a">WAS Deployment · HPA (min 2)</text>
+  <rect x="150" y="446" width="150" height="46" rx="6" fill="#1565C0"/><text x="225" y="466" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">WAS Pod</text><text x="225" y="481" text-anchor="middle" font-size="9.5" fill="#cfe0f7">앱 로직 · AZ-a</text>
+  <rect x="528" y="446" width="150" height="46" rx="6" fill="#1565C0"/><text x="603" y="466" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">WAS Pod</text><text x="603" y="481" text-anchor="middle" font-size="9.5" fill="#cfe0f7">앱 로직 · AZ-c</text>
+
+  <!-- Monitoring inside cluster -->
+  <rect x="330" y="506" width="170" height="38" rx="6" fill="#6A1B9A"/><text x="415" y="524" text-anchor="middle" font-size="12" font-weight="700" fill="#fff">Prometheus + Grafana</text><text x="415" y="537" text-anchor="middle" font-size="9" fill="#e6d4f2">클러스터 모니터링 (v4)</text>
+
+  <!-- Data subnet band -->
+  <rect x="54" y="564" width="802" height="130" rx="8" fill="#F3E9FB"/>
+  <text x="64" y="580" font-size="10" font-weight="700" fill="#8e44ad">PRIVATE SUBNET · DATA</text>
+  <rect x="96" y="596" width="150" height="48" rx="6" fill="#455A64"/><text x="171" y="616" text-anchor="middle" font-size="12.5" font-weight="700" fill="#fff">RDS Primary</text><text x="171" y="632" text-anchor="middle" font-size="9.5" fill="#dfe6ea">MySQL · AZ-a</text>
+  <rect x="262" y="596" width="150" height="48" rx="6" fill="#78909C"/><text x="337" y="616" text-anchor="middle" font-size="12.5" font-weight="700" fill="#fff">RDS Standby</text><text x="337" y="632" text-anchor="middle" font-size="9.5" fill="#eceff1">Multi-AZ · AZ-c</text>
+  <rect x="440" y="596" width="150" height="48" rx="6" fill="#C2185B"/><text x="515" y="616" text-anchor="middle" font-size="12.5" font-weight="700" fill="#fff">ElastiCache</text><text x="515" y="632" text-anchor="middle" font-size="9.5" fill="#f8d7e4">Redis 캐시</text>
+  <rect x="640" y="596" width="180" height="48" rx="6" fill="#546E7A"/><text x="730" y="616" text-anchor="middle" font-size="12.5" font-weight="700" fill="#fff">Secrets Manager · KMS</text><text x="730" y="632" text-anchor="middle" font-size="9.5" fill="#e3e8ec">🔒 비밀값 · 암호화</text>
+  <line x1="337" y1="620" x2="255" y2="620" stroke="#78909C" stroke-width="1.5" stroke-dasharray="4 3"/>
+
+  <!-- ===== External KIS ===== -->
+  <rect x="960" y="404" width="240" height="72" rx="10" fill="#C1272D"/>
+  <text x="1080" y="432" text-anchor="middle" font-size="15" font-weight="700" fill="#fff">한국투자증권 API</text>
+  <text x="1080" y="451" text-anchor="middle" font-size="10.5" fill="#ffdcdc">외부 인터넷 · REST + Socket</text>
+  <text x="1080" y="466" text-anchor="middle" font-size="10.5" fill="#ffdcdc">투자자동향 · 지수 · ETF 시세</text>
+
+  <!-- ===== ARROWS ===== -->
+  <!-- (1) user -> ALB -->
+  <line x1="125" y1="138" x2="180" y2="218" stroke="#1565C0" stroke-width="2.5" marker-end="url(#mBlue)"/>
+  <text x="60" y="160" font-size="11.5" font-weight="700" fill="#1565C0">① HTTPS/WS</text>
+  <!-- ALB -> WEB pods -->
+  <line x1="205" y1="262" x2="222" y2="326" stroke="#1565C0" stroke-width="2" marker-end="url(#mBlue)"/>
+  <line x1="245" y1="262" x2="595" y2="326" stroke="#1565C0" stroke-width="2" marker-end="url(#mBlue)"/>
+  <!-- WEB -> Service -->
+  <line x1="225" y1="374" x2="270" y2="386" stroke="#607D8B" stroke-width="1.8" marker-end="url(#mGray)"/>
+  <line x1="603" y1="374" x2="558" y2="386" stroke="#607D8B" stroke-width="1.8" marker-end="url(#mGray)"/>
+  <!-- Service -> WAS -->
+  <line x1="270" y1="422" x2="235" y2="444" stroke="#607D8B" stroke-width="1.8" marker-end="url(#mGray)"/>
+  <line x1="558" y1="422" x2="593" y2="444" stroke="#607D8B" stroke-width="1.8" marker-end="url(#mGray)"/>
+  <!-- (2) WAS -> RDS / Cache -->
+  <line x1="210" y1="492" x2="180" y2="594" stroke="#2E7D32" stroke-width="2.5" marker-end="url(#mGreen)"/>
+  <text x="120" y="556" font-size="11" font-weight="700" fill="#2E7D32">② DB 조회</text>
+  <line x1="560" y1="492" x2="522" y2="594" stroke="#2E7D32" stroke-width="2.5" marker-end="url(#mGreen)"/>
+  <text x="576" y="556" font-size="11" font-weight="700" fill="#2E7D32">캐시</text>
+  <!-- (3)(4) WAS -> NAT -> KIS -->
+  <polyline points="678,469 720,469 720,264" fill="none" stroke="#E8710A" stroke-width="2.5" marker-end="url(#mOrange)"/>
+  <text x="690" y="440" font-size="11" font-weight="700" fill="#E8710A">③ REST</text>
+  <text x="690" y="455" font-size="11" font-weight="700" fill="#E8710A">④ Socket</text>
+  <polyline points="820,241 900,241 900,440 958,440" fill="none" stroke="#E8710A" stroke-width="2.5" marker-end="url(#mOrange)"/>
+
+  <!-- CI/CD -> cluster -->
+  <line x1="660" y1="142" x2="660" y2="278" stroke="#2E7D32" stroke-width="2" stroke-dasharray="5 3" marker-end="url(#mGreen)"/>
+  <text x="666" y="200" font-size="10" font-weight="700" fill="#2E7D32">image pull</text>
+  <polyline points="810,142 810,200 762,200 762,278" fill="none" stroke="#2E7D32" stroke-width="2" marker-end="url(#mGreen)"/>
+  <text x="770" y="196" font-size="10" font-weight="700" fill="#2E7D32">배포</text>
+
+  <!-- ===== LEGEND ===== -->
+  <text x="40" y="740" font-size="12" font-weight="700" fill="#232F3E">색상 = 로드맵 단계</text>
+  <rect x="150" y="731" width="14" height="12" rx="2" fill="#455A64"/><text x="170" y="741" font-size="11.5" fill="#37474F">v1 인프라(VPC·RDS·보안)</text>
+  <rect x="350" y="731" width="14" height="12" rx="2" fill="#1565C0"/><text x="370" y="741" font-size="11.5" fill="#37474F">v2 컨테이너(EKS·Pod)</text>
+  <rect x="540" y="731" width="14" height="12" rx="2" fill="#2E7D32"/><text x="560" y="741" font-size="11.5" fill="#37474F">v3 CI/CD</text>
+  <rect x="650" y="731" width="14" height="12" rx="2" fill="#6A1B9A"/><text x="670" y="741" font-size="11.5" fill="#37474F">v4 모니터링</text>
+  <rect x="770" y="731" width="14" height="12" rx="2" fill="#C1272D"/><text x="790" y="741" font-size="11.5" fill="#37474F">외부 API</text>
+
+  <text x="40" y="770" font-size="10.5" fill="#8a94a6">① 사용자요청  ② DB/캐시 조회  ③④ 한투 API(NAT 경유)  ·  ASG→HPA, Internal ALB→Service, ALB→Ingress로 대체  ·  DB는 컨테이너화하지 않고 RDS 관리형 사용</text>
+  <text x="40" y="790" font-size="10.5" fill="#8a94a6">※ NAT는 public subnet에 AZ별 1개. WAS Pod는 private이라 아웃바운드는 NAT 경유. Prometheus/Grafana는 클러스터 내부 Pod로 실행.</text>
+</svg>
