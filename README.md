@@ -3,7 +3,7 @@ ETF/지수 트렌드 시각화 및 AI 기반 시장 요약 대시보드 (DevOps 
 
 ## 폴더 구조
 - /pipeline  → 데이터 수집·DB
-- /app/web   → 프론트엔드/Web 
+- /app/web   → Web 
 - /app/was   → WAS/백엔드 API 
 - /infra     → Terraform, K8s manifest 
 
