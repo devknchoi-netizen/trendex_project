@@ -85,6 +85,9 @@
     border-bottom:2px solid #e6e9f1;font-size:12px;color:#6b7183;font-weight:700;margin-top:12px;}
   .listhead .r{text-align:right;}
   #conListBody{height:360px;overflow-y:auto;}
+  .morebtn{display:block;width:100%;margin-top:10px;padding:11px;border:1px solid var(--line);
+    background:#fff;border-radius:10px;font-weight:700;font-size:13px;color:#5c6274;cursor:pointer;transition:.15s;}
+  .morebtn:hover{background:#f4f6fb;}
   .lrow{display:grid;grid-template-columns:2.6fr 1fr 1.3fr;gap:8px;padding:13px 12px;
     border-bottom:1px solid var(--line);align-items:center;}
   .lrow:hover{background:#f7f8fc;}
@@ -170,6 +173,7 @@
     <div id="con-list">
       <div class="listhead"><div>종목명</div><div class="r">비중</div><div class="r">현재가 / 전일대비</div></div>
       <div id="conListBody"></div>
+      <button id="conMoreBtn" class="morebtn" onclick="conLoadMore()" style="display:none">더보기</button>
     </div>
 
     <div id="con-chart" style="display:none;">
@@ -364,38 +368,51 @@ renderSub('flow');
 const POOLC=['삼성전자','SK하이닉스','LG에너지솔루션','삼성바이오로직스','현대차','POSCO홀딩스','NAVER','기아','셀트리온','KB금융','삼성SDI','카카오'];
 let CONS=[];
 (function(){
-  const r2=rng(NAME+'_c'), k=Math.min(10, NAME.includes('레버리지')||NAME.includes('인버스')?6:10);
+  const r2=rng(NAME+'_c'), k=24;   // 데모용으로 넉넉히(페이징 확인)
   let raw=[],sum=0; for(let i=0;i<k;i++){const w=(k-i)+r2()*2; raw.push(w); sum+=w;}
   for(let i=0;i<k;i++){const c=+(((r2()-0.55)*9)).toFixed(2), pr=Math.round(20000+r2()*180000);
-    CONS.push({n:POOLC[i], w:+(raw[i]/sum*100).toFixed(1), c, pr});}
+    CONS.push({n:POOLC[i%POOLC.length], w:+(raw[i]/sum*100).toFixed(1), c, pr});}
 })();
 function setCon(t,btn){document.querySelectorAll('#conTabs .tab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');
   document.getElementById('con-list').style.display=t==='list'?'block':'none';
   document.getElementById('con-chart').style.display=t==='chart'?'block':'none';
   if(t==='chart') renderConChart();}
-document.getElementById('conListBody').innerHTML=CONS.map((c,i)=>{
+const CON_PAGE=8;        // 한 번에 보여줄 개수 (나중에 서버 limit)
+let conShown=0;          // 현재까지 렌더된 개수 (나중에 서버 offset)
+
+function conRowHtml(c,i){
   const u=c.c>=0, amt=Math.round(c.pr*c.c/100);
   return `<div class="lrow">
     <div class="c-name"><span class="nm">${c.n}</span><div class="meta">${(600000+i*111).toString().slice(0,6)} · KOSPI</div></div>
     <div class="num">${c.w.toFixed(1)}%</div>
     <div class="c-price"><div class="pr">${won(c.pr)}</div>
       <div class="chg ${u?'up-c':'down-c'}">${u?'▲':'▼'} ${won(Math.abs(amt))} (${u?'+':''}${c.c.toFixed(2)}%)</div></div>
-  </div>`;}).join('');
+  </div>`;
+}
+function conLoadMore(){   // '더보기' → 다음 페이지 append
+  const next=CONS.slice(conShown, conShown+CON_PAGE);
+  document.getElementById('conListBody').insertAdjacentHTML('beforeend',
+    next.map((c,j)=>conRowHtml(c, conShown+j)).join(''));
+  conShown+=next.length;
+  document.getElementById('conMoreBtn').style.display = conShown<CONS.length ? '' : 'none';
+}
+conLoadMore();           // 첫 페이지
 
 const PIE=['#5a63ff','#e2504e','#4b7fd6','#2a9d63','#f0a03c','#8a5cff','#e26aa0','#3cc4c4','#9aa2b5','#b5843c'];
 function renderConChart(){
   const area=document.getElementById('conChartArea');
+  const cons=CONS.slice(0,10);        // 차트는 상위 10개만 (리스트는 전체 페이징)
   // ---- 파이 (왼쪽 1/3) ----
   const cx=110,cy=110,r=100; let a0=-Math.PI/2, ps='';
-  CONS.forEach((c,i)=>{const a1=a0+c.w/100*Math.PI*2, x0=cx+r*Math.cos(a0),y0=cy+r*Math.sin(a0),x1=cx+r*Math.cos(a1),y1=cy+r*Math.sin(a1),large=(a1-a0)>Math.PI?1:0;
+  cons.forEach((c,i)=>{const a1=a0+c.w/100*Math.PI*2, x0=cx+r*Math.cos(a0),y0=cy+r*Math.sin(a0),x1=cx+r*Math.cos(a1),y1=cy+r*Math.sin(a1),large=(a1-a0)>Math.PI?1:0;
     ps+=`<path d="M${cx},${cy} L${x0.toFixed(1)},${y0.toFixed(1)} A${r},${r} 0 ${large} 1 ${x1.toFixed(1)},${y1.toFixed(1)} Z" fill="${PIE[i%PIE.length]}" stroke="#fff" stroke-width="1.5"/>`; a0=a1;});
-  const legend=CONS.map((c,i)=>`<div class="li"><span class="sw" style="background:${PIE[i%PIE.length]}"></span>${c.n}<span class="w">${c.w.toFixed(1)}%</span></div>`).join('');
+  const legend=cons.map((c,i)=>`<div class="li"><span class="sw" style="background:${PIE[i%PIE.length]}"></span>${c.n}<span class="w">${c.w.toFixed(1)}%</span></div>`).join('');
   // ---- 막대 (오른쪽 2/3) ----
-  const W=Math.max(360,CONS.length*72),H=250,padT=32,padB=46;
-  const vals=CONS.map(c=>c.c),mx=Math.max(0,...vals),mn=Math.min(0,...vals),range=(mx-mn)||1;
-  const plot=H-padT-padB,y0b=padT+(mx/range)*plot,bw=Math.min(40,(W/CONS.length)*0.5);
+  const W=Math.max(360,cons.length*72),H=250,padT=32,padB=46;
+  const vals=cons.map(c=>c.c),mx=Math.max(0,...vals),mn=Math.min(0,...vals),range=(mx-mn)||1;
+  const plot=H-padT-padB,y0b=padT+(mx/range)*plot,bw=Math.min(40,(W/cons.length)*0.5);
   let g='';
-  CONS.forEach((c,i)=>{const bx=(i+0.5)*W/CONS.length,u=c.c>=0,col=u?'#e2504e':'#4b7fd6';
+  cons.forEach((c,i)=>{const bx=(i+0.5)*W/cons.length,u=c.c>=0,col=u?'#e2504e':'#4b7fd6';
     const bh=Math.max(1,Math.abs(c.c)/range*plot),by=u?y0b-bh:y0b;
     g+=`<rect x="${(bx-bw/2).toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${col}"/>
       <text x="${bx.toFixed(1)}" y="${(u?by-6:y0b-6).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="800" fill="${col}">${u?'+':''}${c.c.toFixed(1)}</text>

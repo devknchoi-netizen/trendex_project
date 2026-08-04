@@ -1,0 +1,61 @@
+services:
+  db:                                # DB (MySQL)
+    image: mysql:8.0
+    container_name: etf-db
+    restart: unless-stopped
+    environment:                       # 개발용 계정(코드에 고정). 운영 전환 시 secret로 교체
+      MYSQL_DATABASE: etf
+      MYSQL_USER: admin
+      MYSQL_PASSWORD: devpass
+      MYSQL_ROOT_PASSWORD: rootpass
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysqldata:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 --silent"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:                               # WAS (FastAPI)
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    container_name: etf-api
+    restart: unless-stopped
+    env_file:                        # KIS 키(APP_KEY_REAL 등)용 — 없어도 실행됨(지수 기능만 비활성)
+      - path: .env
+        required: false
+    environment:                     # DB 계정(코드에 고정)
+      DB_HOST: db                    # ★ 컨테이너끼리는 'db' (localhost 아님)
+      DB_PORT: 3306
+      DB_NAME: etf
+      DB_USER: admin
+      DB_PASS: devpass
+    ports:
+      - "8000:8000"                  # http://localhost:8000/docs 직접 접근용
+    volumes:
+      - ./api:/app/api               # 코드 수정 즉시 반영(개발용)
+    command: uvicorn api.main:app --host 0.0.0.0 --port 8000 --reload
+    depends_on:
+      db:
+        condition: service_healthy
+
+  web:                               # Web (nginx: 정적 + /api 프록시)
+    build:
+      context: .
+      dockerfile: web/Dockerfile
+    container_name: etf-web
+    restart: unless-stopped
+    ports:
+      - "8080:80"                    # 브라우저는 http://localhost:8080
+    volumes:
+      - ./front:/usr/share/nginx/html:ro       # 화면 수정 즉시 반영
+      - ./web/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - api
+
+volumes:
+  mysqldata:

@@ -29,6 +29,8 @@
   .card h2{font-size:20px;font-weight:800;letter-spacing:-.4px;}
   .plus{position:absolute;top:18px;right:20px;color:#c4c8d4;font-size:22px;line-height:1;cursor:pointer;}
   .delay{position:absolute;top:22px;right:46px;color:var(--muted);font-size:12px;}
+  select.delay{border:none;background:transparent;cursor:pointer;font-family:inherit;padding:0;}
+  .ipo-empty{display:flex;align-items:center;justify-content:center;min-height:120px;color:var(--muted);font-weight:600;}
   .row{display:flex;align-items:center;} .between{justify-content:space-between;}
   .down-c{color:var(--down);} .up-c{color:var(--up);}
 
@@ -237,32 +239,12 @@
     <!-- 신규상장종목 -->
     <div class="card">
       <div class="plus">+</div>
-      <div class="delay">20분 지연</div>
-      <h2>신규상장종목</h2>
-      <div class="feat">
-        <div class="listrow">
-          <div class="l">
-            <div class="t">KODEX SK하이닉스<span class="lev">레버리지</span><span class="newbadge">NEW</span></div>
-            <div class="s">단일종목 · 상장 2026.07.28 · 삼성자산운용</div>
-          </div>
-          <div class="r"><div class="p down-c">9,145</div><div class="c down-c">▼1,120 (-10.9%)</div></div>
-        </div>
-      </div>
-      <div class="listrow">
-        <div class="l"><div class="t">TIGER 미국AI인프라<span class="newbadge">NEW</span></div>
-          <div class="s">해외주식 · 상장 2026.07.28 · 미래에셋</div></div>
-        <div class="r"><div class="p down-c">10,025</div><div class="c down-c">▼220 (-2.1%)</div></div>
-      </div>
-      <div class="listrow">
-        <div class="l"><div class="t">KODEX 27-10 국고채<span class="newbadge">NEW</span></div>
-          <div class="s">채권 · 상장 2026.07.28 · 삼성자산운용</div></div>
-        <div class="r"><div class="p up-c">10,110</div><div class="c up-c">▲12 (+0.1%)</div></div>
-      </div>
-      <div class="listrow">
-        <div class="l"><div class="t">RISE 조선기자재<span class="newbadge">NEW</span></div>
-          <div class="s">국내주식 · 상장 2026.07.28 · KB자산운용</div></div>
-        <div class="r"><div class="p down-c">9,880</div><div class="c down-c">▼340 (-3.3%)</div></div>
-      </div>
+      <select id="ipoDate" class="delay" onchange="loadIpo(this.value)">
+        <option value="20260728">2026.07.28</option>
+        <option value="20260731">2026.07.31</option>
+      </select>
+      <h2>신규상장 종목<span id="ipoCount"></span></h2>
+      <div id="ipoBody"></div>
     </div>
   </div>
 
@@ -376,6 +358,49 @@ document.getElementById('treemap').innerHTML=TM.map(t=>{
 }).join('');
 
 function goStep(name){alert('▶ 다음 단계로 이동: '+name+'\n\n(프로토타입 — 실제 화면 전환은 다음 step에서 연결)');}
+
+/* ===== 신규상장종목 (실데이터 API 연결) ===== */
+function levLabel(t){return ({x1:'1배','x2':'레버리지','-1':'인버스','-2':'인버스2X'})[t] || t;}
+
+async function loadIpo(date){
+  const body = document.getElementById('ipoBody');
+  const cnt  = document.getElementById('ipoCount');
+  try{
+    const res = await fetch(date ? `/api/ipo?date=${date}` : '/api/ipo');   // nginx → was 로 프록시
+    if(!res.ok) throw new Error('status '+res.status);
+    const data = await res.json();
+
+    const n = data.count || 0;
+    cnt.textContent = n > 0 ? ` : ${n}종목` : '';   // 0이면 개수·'-' 아무것도 표시 안 함
+
+    // 값은 왔으나 목록이 비어있음 → 안내문(테이블 정중앙)
+    if(!data.items || data.items.length === 0){
+      body.innerHTML = '<div class="ipo-empty">금일 상장된 종목이 없습니다</div>';
+      return;
+    }
+
+    // 목록 렌더 (종목명 + 추적배수 / 운용사 / 종가 / 대비(등락률%))
+    body.innerHTML = data.items.map(x=>{
+      const chg=parseFloat(x.등락률)||0, up=chg>=0;
+      const price=Number(x.종가).toLocaleString();
+      const diff=Math.abs(Number(x.대비)).toLocaleString();
+      const cls=up?'up-c':'down-c';
+      return `<div class="listrow">
+        <div class="l">
+          <div class="t">${x.종목명}<span class="lev">${levLabel(x.추적배수)}</span></div>
+          <div class="s">${x.운용사}</div>
+        </div>
+        <div class="r"><div class="p ${cls}">${price}</div>
+          <div class="c ${cls}">${up?'▲':'▼'}${diff} (${up?'+':''}${chg.toFixed(2)}%)</div></div>
+      </div>`;
+    }).join('');
+  }catch(e){
+    // 진짜 응답이 안 왔을 때만 (테이블 정중앙)
+    cnt.textContent = '';
+    body.innerHTML = '<div class="ipo-empty">데이터를 불러오지 못했습니다</div>';
+  }
+}
+loadIpo(document.getElementById('ipoDate').value);   // 초기: 선택된 날짜(20260728)
 </script>
 </body>
 </html>

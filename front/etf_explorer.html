@@ -79,6 +79,9 @@
     border-bottom:1px solid var(--line);align-items:center;transition:.12s;cursor:pointer;animation:rin .35s ease backwards;}
   .lrow:hover{background:#f7f8fc;}
   #listBody{height:360px;overflow-y:auto;margin-top:2px;}
+  .morebtn{display:block;width:100%;margin-top:10px;padding:11px;border:1px solid var(--line);
+    background:#fff;border-radius:10px;font-weight:700;font-size:13px;color:#5c6274;cursor:pointer;transition:.15s;}
+  .morebtn:hover{background:#f4f6fb;}
   @keyframes rin{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
   .lrow .nm{font-size:14px;font-weight:800;}
   .lrow .meta{font-size:11px;color:var(--muted);margin-top:2px;}
@@ -133,7 +136,6 @@
       <div class="card">
         <div class="row between wrapf" style="gap:8px;margin-bottom:10px;">
           <h2>ETF 목록</h2>
-          <span class="cnt" id="listTitle"></span>
         </div>
         <div>
           <div class="filters">
@@ -152,6 +154,7 @@
             <div>종목명</div><div>운용사</div><div style="text-align:right">배수</div><div style="text-align:right">국가</div><div style="text-align:right">현재가 / 전일대비</div>
           </div>
           <div id="listBody"></div>
+          <button id="listMoreBtn" class="morebtn" onclick="loadMoreRows()" style="display:none">더보기</button>
         </div>
       </div>
     </div>
@@ -282,6 +285,23 @@ function clearList(){ cur={type:null,key:null};
   document.getElementById('listReveal').classList.remove('open'); }
 ['f-country','f-mult','f-tax','f-mgr','f-date'].forEach(id=>document.getElementById(id).addEventListener('change',renderList));
 
+const LIST_PAGE=10;      // 한 번에 보여줄 개수 (나중에 서버 limit)
+let pageShown=0;         // 현재까지 렌더된 개수 (나중에 서버 offset)
+
+function lrowHtml(r,i){
+  const nm=r[F.name],chg=chgFor(nm),up=chg>=0,pr=priceFor(nm);
+  let badge=''; if(r[F.mult]==='2배') badge='<span class="badge b-lev">레버리지</span>';
+  if(r[F.mult][0]==='-') badge='<span class="badge b-inv">인버스</span>';
+  return `<div class="lrow" onclick="openDetail(${i})">
+    <div class="c-name"><span class="nm">${nm}</span>${badge}</div>
+    <div class="num c-mgr">${r[F.mgr]}</div>
+    <div class="num c-mult">${r[F.mult]}</div>
+    <div class="num c-country">${r[F.country]}</div>
+    <div class="c-price"><div class="pr">${pr.toLocaleString()}</div>
+      <div class="pr ${up?'up-c':'down-c'}" style="font-size:12px">${up?'▲':'▼'} ${Math.abs(Math.round(pr*chg/100)).toLocaleString()} (${up?'+':''}${chg.toFixed(2)}%)</div></div>
+  </div>`;
+}
+
 function renderList(){
   let rows=POOL.slice();
   if(cur.key){
@@ -295,21 +315,19 @@ function renderList(){
   const fc=v('f-country'),fm=v('f-mult'),ft=v('f-tax'),fg=v('f-mgr');
   rows=rows.filter(r=>(!fc||r[F.country]===fc)&&(!fm||r[F.mult]===fm)&&(!ft||r[F.tax]===ft)&&(!fg||r[F.mgr]===fg));
   shownRows=rows;
-  document.getElementById('listTitle').textContent=(cur.key||'전체')+' · '+rows.length+'건';
   const body=document.getElementById('listBody');
-  body.innerHTML = !rows.length ? '<div class="empty">조건에 맞는 ETF가 없습니다.</div>' :
-    rows.map((r,i)=>{
-      const nm=r[F.name],chg=chgFor(nm),up=chg>=0,pr=priceFor(nm);
-      let badge=''; if(r[F.mult]==='2배') badge='<span class="badge b-lev">레버리지</span>';
-      if(r[F.mult][0]==='-') badge='<span class="badge b-inv">인버스</span>';
-      return `<div class="lrow" style="animation-delay:${i*25}ms" onclick="openDetail(${i})">
-        <div class="c-name"><span class="nm">${nm}</span>${badge}<div class="meta">${r[F.tax]} · ${r[F.sector]} · ${r[F.size]}</div></div>
-        <div class="num c-mgr">${r[F.mgr]}</div>
-        <div class="num c-mult">${r[F.mult]}</div>
-        <div class="num c-country">${r[F.country]}</div>
-        <div class="c-price"><div class="pr">${pr.toLocaleString()}</div>
-          <div class="pr ${up?'up-c':'down-c'}" style="font-size:12px">${up?'▲':'▼'} ${Math.abs(Math.round(pr*chg/100)).toLocaleString()} (${up?'+':''}${chg.toFixed(2)}%)</div></div>
-      </div>`;}).join('');
+  pageShown=0; body.innerHTML='';
+  if(!rows.length){ body.innerHTML='<div class="empty">조건에 맞는 ETF가 없습니다.</div>';
+    document.getElementById('listMoreBtn').style.display='none'; return; }
+  loadMoreRows();          // 첫 페이지
+}
+
+function loadMoreRows(){   // '더보기' → 다음 페이지 append
+  const next=shownRows.slice(pageShown, pageShown+LIST_PAGE);
+  document.getElementById('listBody').insertAdjacentHTML('beforeend',
+    next.map((r,j)=>lrowHtml(r, pageShown+j)).join(''));
+  pageShown+=next.length;
+  document.getElementById('listMoreBtn').style.display = pageShown<shownRows.length ? '' : 'none';
 }
 function v(id){return document.getElementById(id).value;}
 function openDetail(i){ location.href='etf_detail.html?name='+encodeURIComponent(shownRows[i][0]); }
