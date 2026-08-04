@@ -71,6 +71,9 @@ def new_listings(
             SELECT `종목명`, `종가`, `대비`, `등락률`, `추적배수`, `운용사`
             FROM etf
             WHERE `상장일` = :listed AND `등록일` = :rd
+            ORDER BY CASE `추적배수`                     -- 추적배수 높은 순 (x2 > x1 > -1 > -2)
+                       WHEN 'x2' THEN 2 WHEN 'x1' THEN 1
+                       WHEN '-1' THEN -1 WHEN '-2' THEN -2 ELSE 0 END DESC
             LIMIT :limit
         """), {"listed": listed, "rd": ref_date, "limit": limit}).mappings().all()
 

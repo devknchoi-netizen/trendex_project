@@ -106,11 +106,15 @@
     padding:2px 7px;border-radius:6px;margin-left:5px;vertical-align:middle;}
   .listrow{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);}
   .listrow:last-child{border-bottom:none;}
+  .listrow .l{display:flex;align-items:center;gap:12px;}        /* 번호 + 종목정보 */
   .listrow .l .t{font-size:14px;font-weight:800;}
   .listrow .l .s{font-size:11px;color:var(--muted);margin-top:3px;}
   .listrow .r{text-align:right;}
   .listrow .r .p{font-size:15px;font-weight:800;}
   .listrow .r .c{font-size:12px;font-weight:700;}
+  /* 세 카드 첫 행 높이 정렬 — ETF 랭킹 첫 종목 위치(98px) 기준 */
+  #ipoBody{margin-top:52px;}
+  .tradetbl{margin-top:52px;}
   .feat{border:1.5px solid #ffd9d9;background:linear-gradient(180deg,#fff7f7,#fff);border-radius:14px;padding:2px 12px;margin-top:6px;}
 
   /* treemap */
@@ -212,7 +216,7 @@
     <div class="card">
       <div class="plus">+</div>
       <h2>투자자별 매매동향 <span style="font-size:13px;color:var(--muted);font-weight:700;">· ETF</span></h2>
-      <table>
+      <table class="tradetbl">
         <thead><tr><th>구분</th><th>매도</th><th>매수</th><th>순매수</th></tr></thead>
         <tbody>
           <tr><td>기관</td><td>3,842</td><td>4,517</td><td class="up-c">+675</td></tr>
@@ -303,40 +307,33 @@ renderMarkers();
 
 /* ===== ETF ranking ===== */
 const RANK={
-  flow:{unit:'단위 : 순자산 증감 (십억원) · 당일',rows:[
-    {n:'KODEX CD금리액티브',s:'단기자금',v:'+1,240',cls:'up-c'},
-    {n:'TIGER 미국S&P500',s:'해외주식',v:'+860',cls:'up-c'},
-    {n:'KODEX 200',s:'대표지수',v:'+540',cls:'up-c'},
-    {n:'RISE 머니마켓액티브',s:'단기자금',v:'+410',cls:'up-c'},
-    {n:'TIGER 미국나스닥100',s:'해외주식',v:'-330',cls:'down-c'},
+  flow:{unit:'정렬: 자금유입 순 · 20분 지연',rows:[
+    {종목명:'KODEX CD금리액티브',   운용사:'삼성자산운용',   추적배수:'x1', 종가:1063200, 대비:110,   등락률:0.01},
+    {종목명:'TIGER 미국S&P500',    운용사:'미래에셋자산운용', 추적배수:'x1', 종가:21340,  대비:-450,  등락률:-2.07},
+    {종목명:'KODEX 200',          운용사:'삼성자산운용',   추적배수:'x1', 종가:38200,  대비:-2180, 등락률:-5.40},
+    {종목명:'RISE 머니마켓액티브',  운용사:'KB자산운용',     추적배수:'x1', 종가:52110,  대비:6,     등락률:0.01},
+    {종목명:'TIGER 미국나스닥100',  운용사:'미래에셋자산운용', 추적배수:'x1', 종가:98760,  대비:-2730, 등락률:-2.69},
   ]},
-  updown:{unit:'단위 : 등락률 (%) · 20분 지연',rows:[
-    {n:'TIGER 200선물인버스2X',s:'인버스',v:'+12.1%',cls:'up-c'},
-    {n:'KODEX 코스닥150선물인버스',s:'인버스',v:'+11.8%',cls:'up-c'},
-    {n:'KODEX 인버스',s:'인버스',v:'+6.0%',cls:'up-c'},
-    {n:'KODEX 골드선물(H)',s:'원자재',v:'+1.4%',cls:'up-c'},
-    {n:'TIGER 차이나CSI300',s:'해외주식',v:'+0.8%',cls:'up-c'},
+  updown:{unit:'정렬: 등락률 순 · 20분 지연',rows:[
+    {종목명:'TIGER 200선물인버스2X',    운용사:'미래에셋자산운용', 추적배수:'-2', 종가:3120, 대비:336, 등락률:12.07},
+    {종목명:'KODEX 코스닥150선물인버스', 운용사:'삼성자산운용',   추적배수:'-1', 종가:8940, 대비:944, 등락률:11.81},
+    {종목명:'KODEX 인버스',            운용사:'삼성자산운용',   추적배수:'-1', 종가:6780, 대비:384, 등락률:6.01},
+    {종목명:'KODEX 골드선물(H)',       운용사:'삼성자산운용',   추적배수:'x1', 종가:14220,대비:196, 등락률:1.40},
+    {종목명:'TIGER 차이나CSI300',      운용사:'미래에셋자산운용', 추적배수:'x1', 종가:11080,대비:88,  등락률:0.80},
   ]},
-  volume:{unit:'단위 : 거래량 (천주) · 20분 지연',rows:[
-    {n:'KODEX 200선물인버스2X',s:'인버스',v:'142,300',sub:'거래대금 1.82조'},
-    {n:'KODEX 코스닥150선물인버스',s:'인버스',v:'98,450',sub:'거래대금 0.91조'},
-    {n:'KODEX 레버리지',s:'레버리지',v:'76,200',sub:'거래대금 1.14조'},
-    {n:'KODEX 200',s:'대표지수',v:'45,800',sub:'거래대금 1.36조'},
-    {n:'TIGER 200',s:'대표지수',v:'33,100',sub:'거래대금 0.97조'},
+  volume:{unit:'정렬: 거래량 순 · 20분 지연',rows:[
+    {종목명:'KODEX 200선물인버스2X',    운용사:'삼성자산운용', 추적배수:'-2', 종가:2845, 대비:305,   등락률:12.01},
+    {종목명:'KODEX 코스닥150선물인버스', 운용사:'삼성자산운용', 추적배수:'-1', 종가:8940, 대비:944,   등락률:11.81},
+    {종목명:'KODEX 레버리지',          운용사:'삼성자산운용', 추적배수:'x2', 종가:18600,대비:-2100, 등락률:-10.15},
+    {종목명:'KODEX 200',              운용사:'삼성자산운용', 추적배수:'x1', 종가:38200,대비:-2180, 등락률:-5.40},
+    {종목명:'TIGER 200',              운용사:'미래에셋자산운용', 추적배수:'x1', 종가:37850,대비:-2150, 등락률:-5.38},
   ]},
 };
 function setRank(key,btn){
   document.querySelectorAll('#rankTabs .tab').forEach(b=>b.classList.remove('active'));
   btn.classList.add('active');
   const d=RANK[key];
-  document.getElementById('rankBody').innerHTML=d.rows.map((r,i)=>`
-    <div class="rank">
-      <div class="l">
-        <div class="rk${i===0?' top':''}">${i+1}</div>
-        <div><div class="nm">${r.n}</div><div class="sub">${r.s}</div></div>
-      </div>
-      <div class="rv ${r.cls||''}">${r.v}${r.sub?`<small>${r.sub}</small>`:''}</div>
-    </div>`).join('');
+  document.getElementById('rankBody').innerHTML=d.rows.map((r,i)=>rowHtml(i,r)).join('');
   document.getElementById('rankUnit').textContent=d.unit;
 }
 setRank('flow',document.querySelector('#rankTabs .tab'));
@@ -359,8 +356,30 @@ document.getElementById('treemap').innerHTML=TM.map(t=>{
 
 function goStep(name){alert('▶ 다음 단계로 이동: '+name+'\n\n(프로토타입 — 실제 화면 전환은 다음 step에서 연결)');}
 
-/* ===== 신규상장종목 (실데이터 API 연결) ===== */
-function levLabel(t){return ({x1:'1배','x2':'레버리지','-1':'인버스','-2':'인버스2X'})[t] || t;}
+/* ===== 공통 행 렌더 (신규상장 · ETF 랭킹 공용) =====
+   좌: 번호 + 종목명(+추적배수 배지) + 운용사 / 우: 종가 + 대비(등락률%)
+   추적배수는 '1배'(x1)가 아닌 것만 배지로 표시 */
+function levLabel(t){return ({x2:'레버리지','-1':'인버스','-2':'인버스2X'})[t] || t;}
+function rowHtml(i, x){
+  const chg  = parseFloat(x.등락률)||0, up = chg>=0;
+  const price= Number(x.종가).toLocaleString();
+  const diff = Math.abs(Number(x.대비)).toLocaleString();
+  const cls  = up?'up-c':'down-c';
+  const lev  = (x.추적배수 && x.추적배수!=='x1') ? `<span class="lev">${levLabel(x.추적배수)}</span>` : '';
+  return `<div class="listrow">
+    <div class="l">
+      <div class="rk${i===0?' top':''}">${i+1}</div>
+      <div>
+        <div class="t">${x.종목명}${lev}</div>
+        <div class="s">${x.운용사}</div>
+      </div>
+    </div>
+    <div class="r">
+      <div class="p ${cls}">${price}</div>
+      <div class="c ${cls}">${up?'▲':'▼'}${diff} (${up?'+':''}${chg.toFixed(2)}%)</div>
+    </div>
+  </div>`;
+}
 
 async function loadIpo(date){
   const body = document.getElementById('ipoBody');
@@ -379,21 +398,8 @@ async function loadIpo(date){
       return;
     }
 
-    // 목록 렌더 (종목명 + 추적배수 / 운용사 / 종가 / 대비(등락률%))
-    body.innerHTML = data.items.map(x=>{
-      const chg=parseFloat(x.등락률)||0, up=chg>=0;
-      const price=Number(x.종가).toLocaleString();
-      const diff=Math.abs(Number(x.대비)).toLocaleString();
-      const cls=up?'up-c':'down-c';
-      return `<div class="listrow">
-        <div class="l">
-          <div class="t">${x.종목명}<span class="lev">${levLabel(x.추적배수)}</span></div>
-          <div class="s">${x.운용사}</div>
-        </div>
-        <div class="r"><div class="p ${cls}">${price}</div>
-          <div class="c ${cls}">${up?'▲':'▼'}${diff} (${up?'+':''}${chg.toFixed(2)}%)</div></div>
-      </div>`;
-    }).join('');
+    // 목록 렌더 (공통 rowHtml: 번호 + 종목명 + 운용사 / 종가 / 대비(등락률%))
+    body.innerHTML = data.items.map((x,i)=>rowHtml(i, x)).join('');
   }catch(e){
     // 진짜 응답이 안 왔을 때만 (테이블 정중앙)
     cnt.textContent = '';

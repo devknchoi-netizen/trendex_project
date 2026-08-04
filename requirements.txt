@@ -1,6 +1,7 @@
 fastapi
 uvicorn
 jinja2
+Bumpy
 pandas
 plotly
 sqlalchemy
@@ -10,6 +11,7 @@ apscheduler
 requests
 beautifulsoup4
 selenium
+plotly
 Dash
 psycopg2-binary
 openpyxl
