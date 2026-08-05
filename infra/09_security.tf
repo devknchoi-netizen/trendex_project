@@ -5,11 +5,11 @@
 # ────────────────────────────────────────────────
 resource "aws_security_group" "rds" {
   # 보안 그룹 이름  
-  name        = "${local.cluster_name}-rds-sg"
+  name = "${local.cluster_name}-rds-sg"
   # eks 클러스터에서만 rds에 접근 가능
   description = "MySQL access only from EKS cluster (WAS/batch pods)"
 
-  vpc_id      = aws_vpc.main.id
+  vpc_id = aws_vpc.main.id
 
   # 인바운드 
   ingress {

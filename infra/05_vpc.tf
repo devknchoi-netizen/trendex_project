@@ -26,14 +26,14 @@ resource "aws_internet_gateway" "main" {
 resource "aws_subnet" "public" {
   for_each = local.public_subnets
 
-  vpc_id                  = aws_vpc.main.id
-  availability_zone       = each.value.az
-  cidr_block              = each.value.cidr
+  vpc_id            = aws_vpc.main.id
+  availability_zone = each.value.az
+  cidr_block        = each.value.cidr
   # 해당 서브넷(Subnet)에 인스턴스가 생성(launch)될 때 퍼블릭 IP 주소(Public IP)를 자동으로 할당하겠다는 의미
   map_public_ip_on_launch = true
 
   tags = {
-    Name                     = "${local.cluster_name}-public-${lower(each.key)}"
+    Name = "${local.cluster_name}-public-${lower(each.key)}"
     # 쿠버네티스가 외부용 로드 밸런서 서브넷으로 식별할 수 있도록 태그 구성
     # EKS Auto Mode 구성 시 인터넷 접근이 가능한 로드 밸런서 구성할 때 해당 서브넷을 사용해도 좋다라는 표식
     # EKS는 아래 태그 값을 가진 서브넷을 찾아서 인터넷 공개용 ALB 등을 배치
@@ -51,7 +51,7 @@ resource "aws_subnet" "app" {
   map_public_ip_on_launch = false
 
   tags = {
-    Name                              = "${local.cluster_name}-app-${lower(each.key)}"
+    Name = "${local.cluster_name}-app-${lower(each.key)}"
     # 쿠버네티스가 해당 서브넷을 `내부 적용 ALB` 등을 만들 때 해당 서브넷을 사용하도록 하는 태그 표식 추가
     "kubernetes.io/role/internal-elb" = "1"
   }

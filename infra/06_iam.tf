@@ -25,7 +25,7 @@ data "aws_iam_policy_document" "eks_cluster_assume" {
 # ────────────────────────────────────────────────
 resource "aws_iam_role" "eks_cluster" {
   # 특정 계정(구분용)을 위한 롤 구성
-  name               = "${local.cluster_name}-cluster-role"
+  name = "${local.cluster_name}-cluster-role"
   # 역할에 정책 -> 위에서 구성한 내용 조회하여 반영
   assume_role_policy = data.aws_iam_policy_document.eks_cluster_assume.json
 }
@@ -52,7 +52,7 @@ locals {
 # 4. EKS 관리형 정책을 반영할 Role에 정책 부여
 # ────────────────────────────────────────────────
 resource "aws_iam_role_policy_attachment" "eks_cluster" {
-  for_each   = local.eks_auto_cluster_policies
+  for_each = local.eks_auto_cluster_policies
 
   # 위에서 나열한 정책을 위에서 만든 ROLE에 반복적으로 부여 
   role       = aws_iam_role.eks_cluster.name

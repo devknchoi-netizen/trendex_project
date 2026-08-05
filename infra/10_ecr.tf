@@ -8,7 +8,7 @@ locals {
 resource "aws_ecr_repository" "this" {
   for_each = toset(local.ecr_repo_names)
 
-  name                 = "${local.cluster_name}/${each.key}"
+  name = "${local.cluster_name}/${each.key}"
   # 이미지 태그
   # 같은 이미지 태그를 다시 push할 수 있다. -> 실습/개발할 때 유용 
   # 운영 환경에서는 버전 번호, commit ID 등을 활용하여 구분하는 게 적절(안전)
@@ -16,7 +16,7 @@ resource "aws_ecr_repository" "this" {
 
   # 테라폼 명령으로 destroy 실행 시 이미지 부분 저장소와 함께 삭제할 것인가? 
   # 운영 시에는 달라질 수 있음 
-  force_delete         = true
+  force_delete = true
 
   # 이미지 push할 때 알려진 취약점들 자동 검사 처리
   image_scanning_configuration {
@@ -49,7 +49,7 @@ resource "aws_ecr_lifecycle_policy" "this" {
           tagStatus   = "any"
           countNumber = 10
           # 저장된 이미지 개수가 기준을 초과하면 오래된 이미지를 제외 -> 최신순
-          countType   = "imageCountMoreThan"
+          countType = "imageCountMoreThan"
         }
         action = { type = "expire" } # 오래된 이미지 만료시켜서 삭제
       }
