@@ -1,0 +1,529 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ETF Explorer</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<style>
+  :root{
+    --up:#e2504e; --down:#4b7fd6;
+    --card:#fff; --ink:#1f2433; --muted:#8a90a2;
+    --line:#eceef3; --tab:#e9ecf5; --tab-active:#2b3040; --accent:#5a63ff;
+    /* ▼▼ 여백 조정용 변수 (숫자만 바꾸면 됨) ▼▼ */
+    --page-pad-x:48px;   /* 화면 ↔ 카드 좌우 여백 */
+    --card-pad-x:32px;   /* 카드 ↔ 내부 콘텐츠 좌우 여백 */
+    --card-pad-y:24px;   /* 카드 ↔ 내부 콘텐츠 상하 여백 */
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{
+    font-family:'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;color:var(--ink);
+    background:radial-gradient(1200px 700px at 15% -10%,#4b3f8f 0%,transparent 55%),
+      radial-gradient(1200px 800px at 100% 10%,#3a2f78 0%,transparent 50%),
+      linear-gradient(160deg,#20264a 0%,#181b33 60%,#12142a 100%);
+    background-attachment:fixed;min-height:100vh;padding:26px var(--page-pad-x) 64px;
+  }
+  .wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:20px;}
+  .title{color:#fff;font-size:22px;font-weight:800;letter-spacing:-.5px;padding-left:4px;}
+  .title small{display:block;font-size:13px;font-weight:600;color:#b9bfe0;margin-top:4px;}
+  .card{background:var(--card);border-radius:20px;padding:var(--card-pad-y) var(--card-pad-x);box-shadow:0 18px 40px rgba(10,12,30,.35);}
+  .card h2{font-size:18px;font-weight:800;letter-spacing:-.3px;}
+  .sub{font-size:12px;color:var(--muted);font-weight:600;}
+  .row{display:flex;align-items:center;} .between{justify-content:space-between;} .wrapf{flex-wrap:wrap;}
+  .up-c{color:var(--up);} .down-c{color:var(--down);}
+
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;}
+  .tab{background:var(--tab);color:#5c6274;border:none;border-radius:10px;padding:9px 16px;
+    font-size:14px;font-weight:700;cursor:pointer;transition:.18s;user-select:none;}
+  .tab:hover{background:#dfe3f1;}
+  .tab.active{background:var(--tab-active);color:#fff;box-shadow:0 6px 14px rgba(43,48,64,.3);}
+
+  /* segmented asset tabs (균등분할) */
+  .segtabs{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;}
+  .segtab{background:var(--tab);color:#5c6274;border:none;border-radius:12px;padding:14px 8px;
+    font-size:15px;font-weight:800;cursor:pointer;transition:.18s;user-select:none;text-align:center;}
+  .segtab:hover{background:#dfe3f1;}
+  .segtab.active{background:var(--tab-active);color:#fff;box-shadow:0 6px 14px rgba(43,48,64,.3);}
+
+  /* classifier */
+  .cls-content{margin-top:16px;}
+  .fade{animation:fade .35s ease;}
+  @keyframes fade{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+  .stage{height:340px;display:flex;align-items:center;justify-content:center;margin-top:6px;}
+  .stage svg{width:100%;height:100%;}
+  .mapwrap{background:#eaf1fb;border-radius:14px;padding:6px;height:100%;width:100%;display:flex;}
+  .land{fill:#dfe4ee;stroke:#c7cede;stroke-width:.4;}
+  .pill{font-size:10px;font-weight:800;fill:#fff;}
+  .mk{cursor:pointer;transition:.15s;} .mk:hover{filter:brightness(1.12);}
+  .mk.on rect{stroke:#2b3040;stroke-width:2.5;}
+  .vbar .hit{cursor:pointer;} .vbar .hit:hover rect.col{filter:brightness(1.08);}
+  .vbar rect.col{transition:.2s;}
+  .vbar .hit.on rect.col{stroke:#2b3040;stroke-width:2;}
+  .vbar .xl{font-size:11px;font-weight:700;fill:#4a4f60;}
+  .vbar .vl{font-size:11px;font-weight:800;}
+
+  /* reveal */
+  .reveal{display:grid;grid-template-rows:0fr;opacity:0;
+    transition:grid-template-rows .45s cubic-bezier(.2,.8,.25,1),opacity .4s ease;}
+  .reveal.open{grid-template-rows:1fr;opacity:1;}
+  .reveal>.inner{overflow:hidden;min-height:0;}
+
+  /* list */
+  .filters{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px;}
+  .filters label{font-size:11px;color:var(--muted);font-weight:700;display:block;margin-bottom:4px;}
+  .filters .fg{display:flex;flex-direction:column;}
+  select,input[type=date]{border:1px solid #d9dced;border-radius:9px;padding:8px 10px;font-size:13px;
+    font-weight:600;color:var(--ink);background:#fff;font-family:inherit;cursor:pointer;}
+  .listhead{display:grid;grid-template-columns:2.4fr 1fr .8fr .8fr 1fr;gap:8px;padding:10px 12px;
+    border-bottom:2px solid #e6e9f1;font-size:12px;color:#6b7183;font-weight:700;margin-top:14px;}
+  .lrow{display:grid;grid-template-columns:2.4fr 1fr .8fr .8fr 1fr;gap:8px;padding:13px 12px;
+    border-bottom:1px solid var(--line);align-items:center;transition:.12s;cursor:pointer;animation:rin .35s ease backwards;}
+  .lrow:hover{background:#f7f8fc;}
+  #listBody{height:360px;overflow-y:auto;margin-top:2px;}
+  .morebtn{display:block;width:100%;margin-top:10px;padding:11px;border:1px solid var(--line);
+    background:#fff;border-radius:10px;font-weight:700;font-size:13px;color:#5c6274;cursor:pointer;transition:.15s;}
+  .morebtn:hover{background:#f4f6fb;}
+  /* 대시보드 ETF TOP5 와 동일한 목록 디자인 */
+  .lev{display:inline-block;background:#eef0ff;color:var(--accent);font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;margin-left:5px;vertical-align:middle;}
+  .listrow{display:flex;justify-content:space-between;align-items:center;padding:13px 12px;border-bottom:1px solid var(--line);cursor:pointer;}
+  .listrow:hover{background:#f7f8fc;}
+  .listrow:last-child{border-bottom:none;}
+  .listrow .l{display:flex;align-items:center;gap:12px;min-width:0;}
+  .listrow .l .t{font-size:14px;font-weight:800;}
+  .listrow .l .s{font-size:11px;color:var(--muted);margin-top:3px;}
+  .listrow .r{text-align:right;flex:none;}
+  .listrow .r .p{font-size:15px;font-weight:800;}
+  .listrow .r .c{font-size:12px;font-weight:700;}
+  .rk{width:22px;height:22px;border-radius:7px;background:#eef0f6;color:#5c6274;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none;}
+  .rk.top{background:#2b3040;color:#fff;}
+  @keyframes rin{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+  .lrow .nm{font-size:14px;font-weight:800;}
+  .lrow .meta{font-size:11px;color:var(--muted);margin-top:2px;}
+  .lrow .num{text-align:right;font-weight:700;font-size:13px;}
+  .lrow .pr{text-align:right;font-weight:800;font-size:14px;}
+  .badge{display:inline-block;font-size:10px;font-weight:800;padding:2px 6px;border-radius:5px;margin-left:5px;}
+  .b-lev{background:#eef0ff;color:var(--accent);} .b-inv{background:#e9f7ef;color:#2a9d63;}
+  .empty{padding:34px;text-align:center;color:var(--muted);font-weight:600;}
+  .cnt{font-size:12px;color:var(--muted);font-weight:700;}
+
+  /* series */
+  .ser-head{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:6px 0 4px;}
+  .ser-head .sn{font-size:18px;font-weight:800;}
+  .ser-box{background:#eef2fb;border-radius:14px;padding:10px;margin-top:8px;}
+
+  @media(max-width:760px){
+    body{padding:16px 12px 40px;}
+    .card{padding:16px 15px;border-radius:16px;}
+    .segtabs{grid-template-columns:repeat(3,1fr);}
+    .stage{height:240px;}
+    #listBody{height:300px;}
+    .listhead{display:none;}
+    .lrow{grid-template-columns:1fr auto;grid-template-areas:"a b";gap:4px 10px;padding:12px 6px;}
+    .lrow .c-country,.lrow .c-mult,.lrow .c-mgr{display:none;}
+    .lrow .c-name{grid-area:a;} .lrow .c-price{grid-area:b;}
+    .filters .fg{flex:1;min-width:44%;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="title">ETF 탐색 <small>자산군 · 분류를 선택하면 아래로 화면이 펼쳐집니다</small></div>
+
+  <!-- ===== 1. 자산군 세그먼트 탭 ===== -->
+  <div class="card" style="padding:10px;">
+    <div class="segtabs" id="assetTabs"></div>
+  </div>
+
+  <!-- ===== 2. 분류 (차트는 항상 표시, 세부분류 탭은 주식만) ===== -->
+  <div class="card" id="clsCard">
+    <div class="row between wrapf" style="gap:8px;">
+      <h2>분류</h2>
+      <span class="sub" id="clsHint">1개 선택</span>
+    </div>
+    <div class="tabs" id="clsTabs" style="margin-top:10px;"></div>
+    <div class="cls-content" id="clsContent"></div>
+  </div>
+
+  <!-- ===== 3. ETF 목록 / 시계열 ===== -->
+  <div class="reveal" id="listReveal">
+    <div class="inner">
+      <div class="card">
+        <div class="row between wrapf" style="gap:8px;margin-bottom:10px;">
+          <h2>ETF 목록</h2>
+        </div>
+        <div>
+          <div class="filters">
+            <div class="fg"><label>국가</label>
+              <select id="f-country"><option value="">전체</option><option>한국</option><option>미국</option><option>중국</option><option>유럽</option><option>일본</option><option>인도</option></select></div>
+            <div class="fg"><label>추적배수</label>
+              <select id="f-mult"><option value="">전체</option><option>1배</option><option>2배</option><option>-1배</option><option>-2배</option></select></div>
+            <div class="fg"><label>과세유형</label>
+              <select id="f-tax"><option value="">전체</option><option>배당소득세</option><option>비과세</option></select></div>
+            <div class="fg"><label>자산운용사</label>
+              <select id="f-mgr"><option value="">전체</option><option>삼성자산운용</option><option>미래에셋</option><option>KB자산운용</option><option>한국투자</option><option>신한자산운용</option></select></div>
+            <div class="fg"><label>조회일자</label>
+              <select id="f-date"></select></div>
+          </div>
+          <div id="listBody"></div>
+          <button id="listMoreBtn" class="morebtn" onclick="loadMoreRows()" style="display:none">더보기</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ================= DATA ================= */
+// 정적 폴백값(API 실패 시 사용) — 성공 시 loadStockData()가 덮어씀
+let SECTORS=[
+  {n:'반도체',c:-6.8},{n:'2차전지',c:-5.2},{n:'자동차',c:-3.3},{n:'바이오',c:-4.6},
+  {n:'금융',c:-1.4},{n:'조선',c:-3.0},{n:'방산',c:-1.8},{n:'인터넷',c:-2.5},{n:'화학',c:0.6},
+];
+let SIZES=[{n:'대형주',c:-4.9},{n:'중형주',c:-3.1},{n:'소형주',c:-1.7}];
+let STOCKS=[{n:'SK하이닉스',c:-9.1},{n:'삼성전자',c:-6.2},{n:'현대차',c:-3.3},{n:'NAVER',c:-2.5},{n:'삼성바이오',c:1.4}];
+let REGIONS=[
+  {n:'미국',c:-2.73,x:178,y:92},{n:'브라질',c:-0.92,x:236,y:205},{n:'유럽',c:-1.55,x:330,y:74},
+  {n:'한국',c:-5.98,x:548,y:80},{n:'중국',c:0.62,x:500,y:120},{n:'일본',c:-3.10,x:585,y:104},
+  {n:'인도',c:0.34,x:459,y:130},{n:'호주',c:-1.05,x:585,y:222},
+];
+// 지도 좌표 (국가 → x,y): API 국가별 데이터에 좌표를 붙임
+const COORDS={'미국':{x:178,y:92},'브라질':{x:236,y:205},'유럽':{x:330,y:74},'한국':{x:548,y:80},
+  '중국':{x:500,y:120},'일본':{x:585,y:104},'인도':{x:459,y:130},'호주':{x:585,y:222}};
+const shortIdx=n=>n.replace(/^KRX\s*/,'').replace(/\s*지수$/,'').trim();  // 'KRX 삼성전자 지수'→'삼성전자'
+
+// 주식 4개 분류를 API에서 로드 → 위 배열들을 덮어씀 (실패 시 정적 폴백 유지)
+async function loadStockData(){
+  try{
+    const [rg,sc,sz,st]=await Promise.all(['region','sector','size','stock']
+      .map(b=>fetch(`/api/stock-class?by=${b}`).then(r=>{if(!r.ok)throw 0;return r.json();})));
+    REGIONS = rg.items.filter(d=>COORDS[d.name]).map(d=>({n:d.name,c:d.change,x:COORDS[d.name].x,y:COORDS[d.name].y}));
+    SECTORS = sc.items.map(d=>({n:d.name,c:d.change}));
+    SIZES   = sz.items.map(d=>({n:d.name,c:d.change}));
+    STOCKS  = st.items.map(d=>({n:shortIdx(d.name),c:d.change}));
+  }catch(e){ /* API 미연결(file:// 등) → 정적 폴백 그대로 */ }
+}
+
+/* ================= Plotly 차트 헬퍼 ================= */
+const PLOT_FONT={family:"'Apple SD Gothic Neo','Malgun Gothic',sans-serif",size:12,color:'#4a4f60'};
+const SUB_COLORS={'장기':'#5a63ff','중기':'#22b26b','단기':'#f0961e'};
+
+// 단일 시리즈 막대(업종별/규모별/단일종목/원자재 등) — 부호별 색, 클릭 시 pick
+function renderBarChart(el, arr, opts={}){
+  el.innerHTML=`<div class="sub" style="margin-bottom:4px;">${opts.caption||''}</div><div class="plotdiv"></div>`;
+  const div=el.querySelector('.plotdiv');
+  if(typeof Plotly==='undefined'){ el.innerHTML=barsHTML(arr, opts.pickType||'none','', !!opts.clickable); return; }  // 폴백
+  const trace={type:'bar',
+    x:arr.map(a=>a.n), y:arr.map(a=>a.c),
+    marker:{color:arr.map(a=>a.c>=0?'#e2504e':'#4b7fd6')},
+    text:arr.map(a=>(a.c>=0?'+':'')+(+a.c).toFixed(2)+'%'),
+    textposition:'outside', cliponaxis:false,
+    hovertemplate:'%{x}<br>%{y:.2f}%<extra></extra>'};
+  const layout={height:290, margin:{l:46,r:14,t:26,b:46}, bargap:0.45,
+    xaxis:{automargin:true, ticklabelstandoff:12},
+    yaxis:{title:'등락률(%)', zeroline:true, zerolinecolor:'#c7cede', ticksuffix:'%'},
+    plot_bgcolor:'rgba(0,0,0,0)', paper_bgcolor:'rgba(0,0,0,0)', font:PLOT_FONT};
+  Plotly.newPlot(div,[trace],layout,{displayModeBar:false,responsive:true});
+  if(opts.clickable && opts.pickType)
+    div.on('plotly_click', ev=>{ if(ev.points&&ev.points[0]) pick(opts.pickType, ev.points[0].x); });
+}
+
+// 채권 그룹막대 — 중분류 그룹 안에 소분류(장기/중기/단기)
+function renderBondChart(el, items){
+  el.innerHTML=`<div class="sub" style="margin-bottom:4px;">채권 중분류·소분류별 평균 등락률 (x: 중분류 · y: 등락률 %)</div><div class="plotdiv"></div>`;
+  const div=el.querySelector('.plotdiv');
+  if(typeof Plotly==='undefined'){ el.innerHTML='<div class="sub" style="padding:24px">Plotly 로드 실패 — localhost:8080에서 열어주세요.</div>'; return; }
+  const midOrder=['국공채','혼합','회사채'], subOrder=['장기','중기','단기'];
+  const D={}; items.forEach(it=>{ (D[it.mid]=D[it.mid]||{})[it.sub]=it.change; });
+  const traces=subOrder.map(sub=>({type:'bar', name:sub, x:midOrder,
+    y:midOrder.map(m=>D[m]&&D[m][sub]!=null?D[m][sub]:null),
+    marker:{color:SUB_COLORS[sub]},
+    text:midOrder.map(m=>D[m]&&D[m][sub]!=null?D[m][sub].toFixed(3):''),
+    textposition:'outside', cliponaxis:false,
+    hovertemplate:'%{x} · '+sub+'<br>%{y:.3f}%<extra></extra>'}));
+  const layout={barmode:'group', bargap:0.55, bargroupgap:0.05, height:330,
+    margin:{l:46,r:14,t:34,b:46},
+    xaxis:{title:'중분류', automargin:true, ticklabelstandoff:12},
+    yaxis:{title:'등락률(%)', zeroline:true, zerolinecolor:'#c7cede', ticksuffix:'%'},
+    legend:{orientation:'h', y:1.12, x:0, title:{text:'소분류 '}},
+    plot_bgcolor:'rgba(0,0,0,0)', paper_bgcolor:'rgba(0,0,0,0)', font:PLOT_FONT};
+  Plotly.newPlot(div,traces,layout,{displayModeBar:false,responsive:true});
+}
+
+// 계층형(소분류가 중분류마다 다름) — multicategory x축 [중분류, 소분류], 단일 trace
+function renderMaterialChart(el, items, title){
+  el.innerHTML=`<div class="sub" style="margin-bottom:4px;">${title||'중분류·소분류별 평균 등락률'} (x: 중분류 &gt; 소분류)</div><div class="plotdiv"></div>`;
+  const div=el.querySelector('.plotdiv');
+  if(typeof Plotly==='undefined'){ el.innerHTML='<div class="sub" style="padding:24px">Plotly 로드 실패 — localhost:8080에서 열어주세요.</div>'; return; }
+  // 중분류 그룹 사이에 빈 슬롯 삽입 → 그룹 간 간격 확대 (mid는 유니크한 zero-width로 보이지 않게)
+  const rows=[]; let prev=null, k=0;
+  for(const it of items){
+    if(prev!==null && it.mid!==prev){ for(let g=0;g<2;g++) rows.push({mid:'​'.repeat(++k), sub:' ', change:null}); }
+    rows.push(it); prev=it.mid;
+  }
+  const trace={type:'bar',
+    x:[rows.map(it=>'<br>'+it.mid), rows.map(it=>it.sub)],   // 2단 x축(중분류 > 소분류) — <br>로 상·하위 간격
+    y:rows.map(it=>it.change),
+    text:rows.map(it=>it.change==null?'':it.change.toFixed(3)), texttemplate:'%{text}', textposition:'outside', cliponaxis:false,
+    marker:{color:rows.map(it=>it.change==null?'rgba(0,0,0,0)':(it.change>=0?'#e2504e':'#4b7fd6'))},   // 부호별 색
+    hovertemplate:'%{x}<br>%{y:.3f}%<extra></extra>'};
+  const layout={bargap:0.15, height:340, margin:{l:46,r:14,t:26,b:60},
+    yaxis:{title:'등락률(%)', zeroline:true, zerolinecolor:'#c7cede', ticksuffix:'%'},
+    xaxis:{automargin:true, ticklabelstandoff:12, showdividers:false},
+    plot_bgcolor:'rgba(0,0,0,0)', paper_bgcolor:'rgba(0,0,0,0)', font:PLOT_FONT};
+  Plotly.newPlot(div,[trace],layout,{displayModeBar:false,responsive:true});
+}
+
+// (중분류·소분류) 데이터 로드 (자산군별 캐시 + 폴백)
+const BOND_FALLBACK=[
+  {mid:'국공채',sub:'장기',change:-0.289},{mid:'국공채',sub:'중기',change:0.011},{mid:'국공채',sub:'단기',change:0.197},
+  {mid:'혼합',sub:'장기',change:-0.44},{mid:'혼합',sub:'중기',change:-0.049},{mid:'혼합',sub:'단기',change:0.022},
+  {mid:'회사채',sub:'장기',change:-0.35},{mid:'회사채',sub:'중기',change:0.074},{mid:'회사채',sub:'단기',change:-0.005},
+];
+const MATERIAL_FALLBACK=[
+  {mid:'금속',sub:'구리',change:0.785},{mid:'금속',sub:'금',change:-0.571},{mid:'금속',sub:'은',change:-0.223},
+  {mid:'금속',sub:'팔라듐',change:0.305},{mid:'금속',sub:'혼합',change:-0.62},
+  {mid:'농산물',sub:'콩',change:-0.72},{mid:'농산물',sub:'혼합',change:-1.18},
+  {mid:'에너지',sub:'원유',change:-0.477},
+];
+const _classCache={};
+async function loadClass(asset, fallback){
+  if(_classCache[asset]) return _classCache[asset];
+  try{ const r=await fetch(`/api/class-breakdown?asset=${encodeURIComponent(asset)}`); if(!r.ok)throw 0; _classCache[asset]=(await r.json()).items; }
+  catch(e){ _classCache[asset]=fallback||[]; }
+  return _classCache[asset];
+}
+
+// 기타(대분류가 주식/채권/원자재/부동산/통화가 아닌 것) — 대분류별 평균 등락률
+const ETC_FALLBACK=[{name:'기타',change:-0.099},{name:'혼합자산',change:-0.551},{name:'부동산',change:-0.908}];
+let etcData=null;
+async function loadEtc(){
+  if(etcData) return etcData;
+  try{ const r=await fetch('/api/etc-class'); if(!r.ok)throw 0; etcData=(await r.json()).items; }
+  catch(e){ etcData=ETC_FALLBACK; }
+  return etcData;
+}
+
+// 통화 — 중분류별 평균 등락률
+const CUR_FALLBACK=[{name:'일본엔',change:1.69},{name:'미국달러',change:0.047}];
+let curData=null;
+async function loadCurrency(){
+  if(curData) return curData;
+  try{ const r=await fetch('/api/currency-class'); if(!r.ok)throw 0; curData=(await r.json()).items; }
+  catch(e){ curData=CUR_FALLBACK; }
+  return curData;
+}
+
+// ETF 목록 필터 dropdown 을 DB distinct 값으로 채움
+const MULT_LABEL={'x1':'1배','x2':'레버리지 (2배)','-1':'인버스 (-1배)','-2':'인버스 2X (-2배)'};
+const MULT_ORDER=['x2','x1','-1','-2'];
+async function loadFilters(){
+  let f;
+  try{ const r=await fetch('/api/etf-filters'); if(!r.ok)throw 0; f=await r.json(); }
+  catch(e){ return; }   // API 실패(file:// 등) → 정적 옵션 유지
+  const opt=(val,label,sel)=>`<option value="${val}"${sel?' selected':''}>${label}</option>`;
+  const fill=(id,arr,mapper)=>{ document.getElementById(id).innerHTML='<option value="">전체</option>'+arr.map(mapper).join(''); };
+  fill('f-country', f.국가, c=>opt(c,c));
+  const mults=MULT_ORDER.filter(m=>f.추적배수.includes(m)).concat(f.추적배수.filter(m=>!MULT_ORDER.includes(m)));
+  fill('f-mult', mults, m=>opt(m, MULT_LABEL[m]||m));
+  fill('f-tax', f.과세유형, t=>opt(t,t));
+  fill('f-mgr', f.운용사, m=>opt(m,m));
+  // 조회일자: 등록일 목록(최신순), 기본 최신 선택 ('전체' 없음)
+  document.getElementById('f-date').innerHTML=f.등록일.map((d,i)=>opt(d, d.replaceAll('-','.'), i===0)).join('');
+}
+const POOL=[
+  ['KODEX 반도체',           '삼성자산운용','한국','1배','배당소득세','반도체','대형주',''],
+  ['TIGER Fn반도체TOP10',    '미래에셋',    '한국','1배','배당소득세','반도체','대형주',''],
+  ['KODEX SK하이닉스레버리지','삼성자산운용','한국','2배','배당소득세','반도체','대형주','SK하이닉스'],
+  ['TIGER 삼성전자레버리지',  '미래에셋',    '한국','2배','배당소득세','반도체','대형주','삼성전자'],
+  ['KODEX 2차전지산업',      '삼성자산운용','한국','1배','배당소득세','2차전지','대형주',''],
+  ['TIGER 2차전지TOP10',     '미래에셋',    '한국','1배','배당소득세','2차전지','중형주',''],
+  ['KODEX 자동차',           '삼성자산운용','한국','1배','배당소득세','자동차','대형주',''],
+  ['TIGER 현대차그룹+',      '미래에셋',    '한국','1배','배당소득세','자동차','대형주','현대차'],
+  ['KODEX 바이오',           '삼성자산운용','한국','1배','배당소득세','바이오','중형주',''],
+  ['KBSTAR 헬스케어',        'KB자산운용',  '한국','1배','배당소득세','바이오','중형주',''],
+  ['KODEX 은행',             '삼성자산운용','한국','1배','배당소득세','금융','대형주',''],
+  ['TIGER 조선TOP10',        '미래에셋',    '한국','1배','배당소득세','조선','중형주',''],
+  ['KODEX K-방산',           '삼성자산운용','한국','1배','배당소득세','방산','중형주',''],
+  ['TIGER 인터넷TOP10',      '미래에셋',    '한국','1배','배당소득세','인터넷','대형주','NAVER'],
+  ['KODEX 미국S&P500',       '삼성자산운용','미국','1배','배당소득세','금융','대형주',''],
+  ['TIGER 미국나스닥100',    '미래에셋',    '미국','1배','배당소득세','인터넷','대형주',''],
+  ['TIGER 미국필라델피아반도체','미래에셋',  '미국','1배','배당소득세','반도체','대형주',''],
+  ['KODEX 미국나스닥100레버리지','삼성자산운용','미국','2배','배당소득세','인터넷','대형주',''],
+  ['KODEX 인버스',           '삼성자산운용','한국','-1배','비과세','금융','대형주',''],
+  ['KODEX 200선물인버스2X',  '삼성자산운용','한국','-2배','비과세','금융','대형주',''],
+  ['TIGER 차이나CSI300',     '미래에셋',    '중국','1배','배당소득세','금융','대형주',''],
+  ['KODEX 차이나항셍테크',   '삼성자산운용','중국','1배','배당소득세','인터넷','중형주',''],
+  ['TIGER 유로스탁스50',     '미래에셋',    '유럽','1배','배당소득세','금융','대형주',''],
+  ['KODEX 일본TOPIX',        '삼성자산운용','일본','1배','배당소득세','금융','대형주',''],
+  ['TIGER 인도니프티50',     '미래에셋',    '인도','1배','배당소득세','금융','중형주',''],
+  ['KBSTAR 코스닥150',       'KB자산운용',  '한국','1배','배당소득세','바이오','소형주',''],
+  ['신한 SOL 반도체소부장',  '신한자산운용','한국','1배','배당소득세','반도체','소형주',''],
+  ['한투 ACE 삼성그룹',      '한국투자',    '한국','1배','배당소득세','금융','대형주','삼성전자'],
+];
+const F={name:0,mgr:1,country:2,mult:3,tax:4,sector:5,size:6,stock:7};
+function chgFor(name){
+  if(name.includes('인버스')) return (name.includes('2X'))?12.1:6.0;
+  let base=-3-((name.length*7)%40)/10;
+  if(name.includes('레버리지')) base*=1.9;
+  if(name.includes('금')||name.includes('채')||name.includes('CSI')||name.includes('인도')) base=Math.abs(base)*0.2;
+  return +base.toFixed(2);
+}
+function priceFor(name){ return (8000 + (name.length*137)%9000); }
+
+/* ================= STATE ================= */
+const TYPEOF={'지역별':'region','업종별':'sector','규모별':'size','단일종목':'stock'};
+let selAsset='주식', selCls='지역별', cur={type:null,key:null};
+let shownRows=[];
+
+/* ================= 1. 자산군 세그먼트 탭 ================= */
+const ASSET_TABS=['주식','채권','원자재','통화','기타'];
+const at=document.getElementById('assetTabs');
+ASSET_TABS.forEach(k=>{const b=document.createElement('button');b.className='segtab';b.textContent=k;b.dataset.k=k;
+  b.onclick=()=>{selAsset=k;paintAssetTabs();selectAsset();};at.appendChild(b);});
+function paintAssetTabs(){document.querySelectorAll('#assetTabs .segtab').forEach(b=>b.classList.toggle('active',b.dataset.k===selAsset));}
+// 비주식 자산군 개요 차트 (임시 데이터 · 세부분류 없이 차트만)
+const ASSET_BARS={
+  '채권':   [{n:'국공채',c:0.42},{n:'회사채',c:0.18},{n:'특수채',c:0.05},{n:'단기',c:-0.03},{n:'장기',c:0.31}],
+  '원자재': [{n:'금속',c:0.70},{n:'에너지',c:-0.29},{n:'농산물',c:-1.10}],
+  '통화':   [{n:'달러',c:0.42},{n:'유로',c:0.15},{n:'엔',c:-0.33},{n:'위안',c:0.08}],
+  '기타':   [{n:'리츠',c:-1.20},{n:'인프라',c:0.30},{n:'멀티에셋',c:-0.40}],
+};
+// 세부분류 탭은 주식만 / 차트는 어떤 자산군이든 항상 표시
+function selectAsset(){
+  const isStock=(selAsset==='주식');
+  document.getElementById('clsTabs').style.display = isStock ? '' : 'none';   // 지역별/업종별/... 탭
+  document.getElementById('clsHint').style.display = isStock ? '' : 'none';   // '1개 선택' 힌트
+  if(isStock){
+    renderCls();                                             // 지역별 지도/막대 + 목록 (현행)
+  }else{
+    const el=document.getElementById('clsContent');
+    el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade');
+    cur={type:null,key:null}; renderList(); openList();
+    if(selAsset==='채권') loadClass('채권',BOND_FALLBACK).then(items=>renderBondChart(el, items));                        // 채권 그룹막대
+    else if(selAsset==='원자재') loadClass('원자재',MATERIAL_FALLBACK).then(items=>renderMaterialChart(el, items, '원자재 중분류·소분류별 평균 등락률'));  // 원자재 multicategory
+    else if(selAsset==='기타') loadEtc().then(items=>renderBarChart(el, items.map(d=>({n:d.name,c:d.change})), {caption:'기타 — 대분류별 평균 등락률', clickable:false}));  // 기타 = 나머지 전부
+    else if(selAsset==='통화') loadCurrency().then(items=>renderBarChart(el, items.map(d=>({n:d.name,c:d.change})), {caption:'통화 — 중분류별 평균 등락률', clickable:false}));  // 통화
+    else renderBarChart(el, ASSET_BARS[selAsset]||[], {caption:'분류별 등락률', clickable:false});
+  }
+}
+paintAssetTabs();
+
+/* ================= 2. 분류 ================= */
+const clsTabs=document.getElementById('clsTabs');
+Object.keys(TYPEOF).forEach(k=>{const b=document.createElement('button');b.className='tab';b.textContent=k;b.dataset.k=k;
+  b.onclick=()=>{selCls=k;renderCls();};clsTabs.appendChild(b);});
+
+function renderCls(){
+  document.querySelectorAll('#clsTabs .tab').forEach(b=>b.classList.toggle('active',b.dataset.k===selCls));
+  const el=document.getElementById('clsContent'); el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade');
+  if(selCls==='지역별') el.innerHTML=mapHTML();                                     // 지도(SVG) 유지
+  else if(selCls==='업종별') renderBarChart(el, SECTORS, {caption:'업종을 클릭하면 해당 ETF만 필터링됩니다.', clickable:true, pickType:'sector'});
+  else if(selCls==='규모별') renderBarChart(el, SIZES,   {caption:'규모를 클릭하면 해당 ETF만 필터링됩니다.', clickable:true, pickType:'size'});
+  else renderBarChart(el, STOCKS, {caption:'종목을 클릭하면 해당 ETF만 필터링됩니다.', clickable:true, pickType:'stock'});
+  cur={type:TYPEOF[selCls],key:null};   // 유형 변경 → 리스트 유지, 전체로 리셋
+  renderList(); openList();
+}
+function mapHTML(){
+  const mk=REGIONS.map(m=>{const up=m.c>=0,col=up?'#e2504e':'#4b7fd6',w=Math.max(50,m.n.length*11+30);
+    return `<g class="mk" onclick="pick('region','${m.n}',this)">
+      <rect x="${m.x-w/2}" y="${m.y-13}" rx="8" width="${w}" height="26" fill="${col}"/>
+      <text class="pill" x="${m.x}" y="${m.y-2}" text-anchor="middle">${m.n}</text>
+      <text x="${m.x}" y="${m.y+9}" text-anchor="middle" font-size="8.5" font-weight="700" fill="#fff">${up?'▲':'▼'} ${Math.abs(m.c).toFixed(2)}%</text></g>`;}).join('');
+  return `<div class="sub" style="margin-bottom:4px;">지역을 클릭하면 해당 ETF만 필터링됩니다.</div>
+    <div class="stage"><div class="mapwrap"><svg viewBox="0 6 640 252" preserveAspectRatio="xMidYMid meet"><path class="land" d="M428.8,96.6 430.6,97.3 432.3,96.3 434.7,95.4 436.6,93.7 438.3,93.6 440.6,94.0 442.4,93.6 444.7,93.2 445.9,91.6 447.2,92.6 447.0,94.1 449.1,94.1 451.5,93.5 453.3,93.5 451.7,94.5 449.6,94.7 447.7,95.1 447.1,96.6 446.4,98.3 444.3,99.5 443.9,101.1 443.2,103.3 440.5,103.9 439.0,104.3 437.9,106.9 435.6,107.6 434.0,107.8 431.2,107.9 428.2,107.0 429.8,105.4 428.3,103.9 427.6,101.4 428.1,98.8 428.8,96.6ZM349.0,170.4 350.0,172.8 351.1,174.3 352.8,174.0 354.5,172.7 356.6,172.3 358.6,173.0 359.0,174.8 358.9,176.9 359.4,179.7 361.7,179.3 362.5,180.8 362.5,182.3 359.0,182.9 358.9,188.6 360.1,190.0 361.3,191.2 358.0,191.9 353.7,191.6 345.3,190.8 342.8,190.1 340.9,190.8 340.9,188.1 341.6,186.5 342.2,184.1 343.7,182.2 344.4,180.1 343.8,178.4 342.9,176.3 343.0,173.5 341.7,171.2 343.2,170.6 349.0,170.4ZM356.6,85.6 357.4,87.4 355.8,89.6 354.5,88.4 354.5,86.4 355.1,84.1 356.5,84.9 356.6,85.6ZM411.7,116.9 413.5,117.0 416.0,117.1 417.2,115.9 418.6,114.8 419.7,113.7 420.3,115.7 419.2,116.9 418.2,118.9 412.4,119.1 411.8,117.3 411.7,116.9ZM203.6,258.1 201.9,258.2 199.9,257.5 198.0,257.5 198.0,253.6 199.6,255.7 201.9,256.8 204.4,257.2 203.6,258.1ZM204.5,199.2 205.6,200.5 206.2,199.1 208.3,199.2 211.8,202.5 215.5,204.0 217.3,204.7 215.8,208.2 217.6,208.7 219.6,209.0 222.6,207.3 222.9,205.8 224.7,206.4 223.1,208.8 219.9,211.3 217.6,213.7 216.6,217.0 216.7,218.7 216.1,220.3 218.3,222.7 219.1,224.7 217.3,227.9 214.7,228.8 211.1,229.2 209.2,229.0 209.2,231.4 208.5,232.9 206.6,233.2 204.9,232.5 204.5,234.8 206.7,234.7 205.5,236.2 204.1,237.3 203.9,239.1 201.8,240.1 200.4,241.0 201.6,243.6 203.3,244.0 202.7,245.6 200.6,246.6 199.4,248.7 197.8,249.4 197.7,252.0 198.8,253.1 196.4,252.7 192.2,252.5 191.4,250.1 189.6,249.6 189.5,247.7 190.8,246.9 191.2,244.9 192.1,243.4 192.8,241.0 193.2,238.9 192.2,237.2 191.7,235.1 192.1,232.6 192.6,230.8 193.0,229.2 193.6,226.8 193.6,225.2 194.9,224.0 195.9,220.8 195.9,219.2 194.6,215.8 195.7,213.9 195.5,212.2 196.2,210.6 197.3,208.9 198.6,207.8 198.4,203.6 200.3,202.7 200.9,200.9 202.2,198.8 204.5,199.2ZM397.5,86.9 400.0,86.7 401.6,88.5 402.6,89.8 400.5,89.8 398.9,88.9 397.8,87.6 397.5,86.9ZM214.1,302.3 213.0,304.0 209.3,303.8 205.4,303.9 203.1,303.3 206.2,302.7 210.0,302.9 211.3,302.2 214.1,302.3ZM37.0,301.3 33.6,301.6 31.2,300.9 29.0,299.7 33.3,299.3 35.1,299.9 37.0,301.3ZM239.7,298.8 241.9,299.5 242.9,301.4 240.2,302.8 237.3,303.3 234.0,303.7 230.3,304.0 226.0,303.9 223.7,303.3 227.8,302.1 229.3,301.5 231.3,300.1 233.5,298.8 237.0,298.4 239.7,298.8ZM104.5,290.7 106.8,290.9 108.9,290.6 106.3,291.7 103.8,291.6 102.0,290.9 104.5,290.7ZM144.0,287.9 146.0,288.1 147.9,287.9 145.4,288.9 143.2,288.8 140.8,288.9 139.0,288.5 141.5,287.7 144.0,287.9ZM198.3,286.1 198.2,287.6 195.6,288.5 193.6,288.9 191.3,288.9 188.1,288.7 186.6,287.4 188.6,286.7 191.9,286.6 192.5,285.0 193.5,282.7 195.1,282.5 196.5,283.8 197.8,285.3 198.3,286.1ZM215.8,274.0 213.7,274.2 211.0,274.7 208.9,275.7 209.6,277.7 206.7,278.2 204.7,279.4 203.3,280.8 204.8,282.1 206.3,282.5 208.4,283.8 209.3,285.1 210.6,286.4 210.9,288.0 211.5,289.4 211.9,291.0 209.8,292.3 207.5,292.6 205.6,293.8 202.9,294.5 200.5,294.7 198.3,295.1 195.9,295.5 194.5,296.2 191.6,296.3 188.5,296.2 185.7,296.4 182.7,296.4 186.0,297.4 187.9,297.9 184.0,298.9 181.5,299.3 183.4,301.4 186.0,302.7 189.8,303.0 193.0,303.5 195.5,304.0 198.8,304.6 203.2,304.8 207.5,305.3 210.6,305.9 213.9,306.4 215.6,307.3 218.7,307.3 221.6,306.8 224.7,306.2 228.4,305.8 231.5,305.3 236.0,305.3 240.3,305.5 243.9,305.9 247.5,304.6 252.0,304.6 255.5,304.2 258.9,303.8 262.6,303.6 266.5,303.3 269.2,302.8 267.2,301.6 263.8,301.0 260.1,301.3 256.6,301.3 256.4,299.3 259.7,298.5 262.7,298.1 264.9,297.5 267.1,297.0 268.7,296.3 271.1,296.0 273.5,295.8 277.5,295.5 280.1,295.3 282.3,295.0 284.4,294.5 286.4,294.1 288.8,293.6 290.4,293.0 292.1,292.4 290.7,291.3 292.5,290.0 294.4,289.7 296.3,289.3 298.1,288.7 299.5,288.0 301.7,286.7 303.8,286.8 306.8,287.5 307.8,286.1 309.7,286.3 312.3,287.0 314.6,286.7 316.8,286.5 318.8,286.6 321.5,286.8 323.4,286.5 325.4,286.2 327.4,286.0 329.2,285.5 331.2,285.3 332.7,284.9 335.1,284.7 336.9,284.5 338.2,285.3 341.3,285.6 343.9,284.4 346.2,284.5 348.4,284.5 350.3,284.3 352.4,284.2 354.2,284.3 356.2,284.5 358.1,284.6 360.1,285.7 362.1,285.4 364.2,285.3 366.2,285.3 368.2,285.3 369.9,285.0 371.8,284.8 373.4,284.3 375.1,284.0 376.9,283.8 379.2,282.4 382.1,282.1 384.3,283.1 386.1,283.0 388.7,284.0 390.5,283.6 392.7,282.5 394.6,282.0 396.3,281.7 398.4,281.4 401.3,280.6 404.3,280.4 405.9,279.8 408.8,279.3 410.2,278.9 412.1,277.8 413.5,277.4 415.3,277.1 416.9,277.0 418.5,277.1 420.2,277.3 421.6,277.8 423.4,279.1 426.6,279.8 429.2,280.8 430.9,280.9 433.9,279.8 435.5,280.2 437.3,280.4 439.0,280.6 440.7,280.8 442.5,280.8 443.9,282.6 441.9,284.3 440.6,285.0 442.8,285.6 441.6,287.0 444.2,288.5 446.3,288.2 447.8,286.8 449.9,285.7 451.3,284.2 454.4,284.0 456.2,283.8 458.0,283.5 459.4,282.1 462.4,281.0 463.9,280.7 465.9,279.8 468.9,279.7 470.5,279.5 472.3,279.3 474.2,279.4 476.4,277.7 477.9,279.0 479.4,279.4 481.1,279.5 482.8,279.3 484.6,279.4 486.3,279.5 488.9,279.4 491.9,279.6 493.8,279.6 495.4,279.3 497.3,279.6 499.4,278.4 502.8,276.6 505.3,277.3 508.8,279.0 510.5,279.0 512.1,279.0 514.1,278.8 516.0,278.6 517.4,278.1 520.6,277.5 523.4,277.5 525.5,278.6 527.5,278.5 530.8,279.4 533.0,279.6 534.9,279.4 536.3,278.9 539.1,278.2 540.7,278.4 542.5,278.6 544.2,278.3 545.8,278.3 547.3,278.5 549.0,278.7 550.6,278.4 552.5,278.1 554.3,278.0 556.3,278.0 558.0,277.8 559.6,277.7 560.1,276.1 561.6,277.4 562.9,278.7 564.4,279.0 566.4,278.9 568.7,278.9 570.3,278.8 572.7,278.8 574.3,278.8 576.7,278.8 578.6,279.0 579.6,280.2 582.6,281.1 584.6,281.6 586.9,281.9 589.3,282.2 591.1,282.4 593.1,282.5 595.9,282.4 598.8,283.3 600.9,283.5 603.0,283.7 605.9,284.8 609.2,285.8 611.3,285.7 613.2,285.8 615.3,285.8 617.4,285.9 619.4,286.2 621.3,286.6 623.1,286.9 624.2,288.2 622.4,289.6 621.0,290.9 618.6,291.2 615.3,292.2 613.3,293.6 611.2,294.9 610.6,296.3 611.7,297.7 612.9,299.0 616.2,299.2 613.7,300.3 611.0,300.7 607.6,300.7 606.1,301.7 605.0,303.2 606.4,304.5 608.9,305.9 611.0,306.5 613.5,307.0 616.2,307.6 620.3,308.2 626.3,309.4 628.0,310.1 632.9,309.6 636.9,310.2 640.0,310.6 0.1,310.6 1.7,309.6 4.9,310.1 7.0,309.5 10.0,310.3 12.2,309.5 17.9,309.1 19.6,309.5 23.1,310.3 28.1,310.8 32.1,311.4 39.0,311.8 44.1,311.3 51.7,311.6 55.9,312.2 60.6,311.7 65.6,311.2 59.0,310.3 53.2,309.9 51.7,309.2 47.0,308.8 47.9,307.2 45.3,305.4 41.2,304.2 45.5,304.3 49.6,304.0 52.2,304.6 55.3,304.1 58.3,303.4 59.7,302.8 56.8,301.6 54.2,301.1 50.5,301.0 47.3,300.7 43.9,300.6 40.4,299.3 39.0,298.7 38.5,296.7 40.9,297.4 43.9,297.2 46.7,297.0 48.1,297.8 51.0,297.6 53.3,297.2 55.6,296.7 57.6,296.1 60.3,296.0 60.1,294.0 62.4,293.7 66.1,293.9 68.2,293.5 70.7,293.5 73.1,293.3 75.5,292.9 77.5,292.5 79.6,292.1 82.2,292.3 84.9,292.1 87.2,292.4 89.7,292.4 92.0,292.1 94.4,292.3 97.1,292.5 99.5,292.4 102.1,292.4 104.8,292.5 107.2,292.4 109.0,291.9 111.2,291.6 113.4,292.0 115.5,291.7 117.4,291.0 119.2,292.2 122.2,292.3 124.3,293.0 126.7,293.2 128.8,293.7 131.3,293.6 133.6,293.2 136.2,293.3 138.6,293.6 141.1,293.9 140.0,291.9 137.7,291.7 136.3,290.4 139.4,289.4 141.7,289.3 143.8,289.6 145.6,290.1 148.7,290.9 151.0,290.6 153.5,290.3 155.7,290.1 157.5,290.5 159.8,290.4 161.4,289.0 162.8,289.8 164.9,290.1 167.1,289.9 168.5,290.6 170.9,290.7 173.0,290.9 175.2,291.3 176.6,290.6 179.0,290.7 181.5,290.5 183.3,290.9 186.9,291.3 188.7,290.9 190.5,290.5 192.7,290.2 195.2,290.0 197.4,289.8 199.2,289.4 200.7,288.1 199.9,286.7 198.7,285.3 198.3,283.2 199.8,281.9 199.6,279.7 201.4,278.4 203.8,277.1 205.2,276.6 206.9,275.4 209.7,274.8 212.1,273.9 214.8,273.2 217.2,272.5 215.8,274.0ZM442.6,246.4 445.4,247.2 442.2,248.5 442.4,246.8 442.6,246.4ZM578.5,232.5 580.2,233.1 582.6,232.5 583.8,234.8 583.0,236.8 581.1,237.6 578.5,235.9 577.3,233.2 578.5,232.5ZM575.2,184.5 575.9,185.9 577.6,185.9 578.3,187.4 578.6,189.0 579.8,191.6 580.2,193.7 582.2,194.6 583.4,195.5 584.4,196.7 585.4,197.8 586.1,199.7 588.0,199.8 588.3,201.7 589.5,202.8 591.7,204.9 592.2,206.3 592.2,208.5 593.0,210.0 592.9,211.5 592.1,214.0 591.8,216.2 591.0,217.9 589.7,218.7 589.1,220.1 587.9,222.5 586.8,224.7 586.7,226.5 583.7,227.2 582.0,227.9 580.1,229.4 578.6,228.6 576.9,227.7 575.3,229.0 573.8,228.5 571.7,228.1 570.0,227.6 568.9,226.5 568.1,224.2 565.5,223.3 565.7,221.1 564.8,222.4 563.3,222.7 564.5,220.7 565.0,218.5 563.5,220.0 561.8,222.0 560.4,221.3 559.3,219.1 556.4,216.9 553.5,216.0 550.3,216.2 548.0,216.8 546.0,217.4 544.3,217.3 542.4,218.2 540.8,218.6 539.8,220.2 538.3,220.3 535.6,220.1 533.1,220.4 531.6,221.3 529.8,222.3 527.3,222.3 525.4,221.1 524.5,219.8 525.7,218.5 525.7,216.2 524.7,214.4 524.5,212.4 523.8,210.7 522.8,208.6 521.7,207.2 521.7,205.5 523.1,206.8 522.2,204.4 521.8,202.3 522.2,200.0 523.8,198.8 525.3,198.2 527.5,196.8 530.2,196.2 532.0,195.5 534.9,195.0 536.3,193.3 537.4,191.6 538.7,189.2 539.4,190.7 540.1,188.6 542.1,186.8 543.4,185.8 545.0,184.8 547.2,185.4 549.3,186.4 550.9,184.2 552.2,182.3 554.2,181.9 555.7,181.5 554.4,180.0 556.5,180.2 558.9,181.4 560.5,181.8 562.2,181.4 563.0,182.9 561.7,183.7 561.4,185.3 562.3,187.6 564.6,188.8 565.9,189.9 567.3,190.3 569.3,191.5 570.8,189.9 571.4,188.2 571.9,186.7 571.6,184.4 572.2,182.7 572.3,181.1 572.7,179.6 574.0,181.0 575.2,182.8 575.2,184.5ZM350.2,74.4 348.8,76.7 346.9,77.1 344.5,77.3 342.0,76.9 339.8,76.5 337.7,76.6 338.7,75.4 340.3,75.5 342.4,75.2 343.5,73.9 345.5,73.7 347.1,72.8 349.3,73.3 350.2,74.4ZM404.2,86.7 406.4,85.7 408.2,87.9 407.8,90.0 406.9,91.9 405.4,91.0 402.7,91.1 401.8,89.6 400.6,87.9 400.4,86.4 402.7,87.0 404.2,86.7ZM372.2,168.0 372.0,165.9 373.2,164.2 374.7,165.4 373.5,167.3 372.2,168.0ZM325.9,68.7 328.8,68.5 330.9,69.7 330.1,71.9 328.5,71.1 326.4,70.4 324.7,69.7 325.9,68.7ZM324.8,148.9 322.9,147.9 323.0,143.8 321.9,141.9 322.2,140.2 323.4,139.3 325.1,138.2 326.4,139.3 326.8,140.9 325.7,143.2 324.8,144.9 324.8,148.9ZM315.0,142.9 312.9,142.5 311.2,142.0 310.3,140.5 312.1,137.7 312.9,136.0 314.5,135.9 316.1,134.7 318.1,133.4 320.7,133.5 320.8,135.1 321.8,136.3 323.9,137.6 323.4,139.3 322.2,140.2 320.0,140.4 317.9,140.4 314.8,140.5 315.0,142.9ZM484.8,120.8 484.2,123.3 483.6,121.4 482.5,119.5 480.9,119.5 480.5,121.2 479.0,120.9 478.0,119.3 477.7,116.9 478.1,115.1 476.8,114.2 478.9,113.8 479.9,115.1 481.6,115.3 483.2,115.3 483.4,117.1 482.1,118.2 483.8,118.0 484.8,120.8ZM360.3,81.4 362.8,82.2 365.5,82.3 368.4,81.5 370.8,82.3 369.2,84.3 366.4,85.6 364.8,86.7 362.1,86.6 360.7,85.3 360.2,83.7 359.8,81.8 360.3,81.4ZM353.8,80.2 354.8,81.7 353.3,83.2 351.4,83.5 350.1,82.4 348.9,81.2 348.4,79.6 350.2,79.6 351.8,79.9 353.8,80.2ZM361.7,64.2 363.5,64.2 365.4,63.5 367.3,61.9 370.1,60.1 372.0,60.6 374.9,61.2 375.8,63.7 377.6,64.7 376.0,65.5 376.5,67.4 375.0,67.5 373.6,68.6 372.0,68.7 370.2,68.3 366.8,67.9 365.0,67.7 362.7,68.2 361.2,66.7 362.3,65.6 361.7,64.2ZM161.5,128.3 162.7,127.1 163.0,128.6 162.9,130.6 161.9,131.8 161.5,129.8 161.5,128.3ZM208.3,199.2 206.2,199.1 205.6,200.5 204.5,199.2 202.2,198.8 200.7,200.4 198.7,198.2 197.8,196.2 198.3,194.5 197.2,192.5 197.4,189.3 196.6,187.8 197.4,185.7 197.5,184.2 197.9,182.3 196.4,179.5 198.6,179.6 200.6,178.3 203.8,177.4 203.9,179.4 205.7,182.2 207.7,182.4 209.6,183.5 211.4,184.0 212.5,185.5 213.1,188.9 216.5,189.0 216.4,190.7 217.8,192.3 217.0,194.5 214.9,194.4 213.3,194.4 210.2,194.9 209.3,196.5 208.6,199.6 208.3,199.2ZM217.6,213.7 219.9,211.3 221.9,209.6 224.6,207.9 223.8,205.4 223.5,203.7 222.2,202.7 221.1,200.3 219.6,199.3 217.0,199.3 217.1,196.9 217.0,194.5 217.8,192.3 216.4,190.7 216.5,189.0 213.1,188.9 212.4,186.8 212.4,184.5 210.3,184.0 208.4,183.1 205.7,182.2 203.7,180.6 203.7,178.7 201.5,177.7 199.0,179.0 196.4,179.5 194.6,179.6 194.7,176.9 193.2,177.9 191.7,177.9 189.8,176.8 189.2,175.0 188.5,173.4 190.0,171.8 190.3,170.2 192.4,168.2 194.1,167.6 195.7,167.6 196.5,162.8 196.3,161.0 195.5,159.0 196.9,158.2 195.9,157.0 199.3,157.0 200.8,158.0 203.5,158.6 205.1,157.6 207.3,156.1 205.7,155.6 205.6,153.2 207.8,153.3 209.6,152.6 211.6,151.9 213.0,150.7 213.7,152.1 213.4,155.1 214.0,156.8 215.9,157.7 217.5,157.0 219.1,156.7 220.6,156.4 222.0,155.5 223.8,156.3 225.9,156.2 227.1,154.2 228.2,152.6 230.2,156.6 231.2,158.1 229.9,159.6 233.6,160.4 233.6,162.2 235.0,161.0 237.2,161.7 240.2,162.8 240.7,164.8 242.8,164.2 246.3,165.2 248.9,165.1 251.6,166.6 253.8,168.6 256.7,169.2 258.0,172.0 257.5,176.0 254.1,179.6 253.0,181.6 251.7,183.2 250.7,184.5 250.9,187.9 250.4,190.6 249.6,192.5 249.3,194.8 247.5,197.2 247.2,199.0 245.8,199.8 243.4,200.8 240.6,201.5 237.4,202.8 235.3,204.2 233.8,206.0 233.8,208.3 233.5,210.1 231.8,212.0 229.9,215.1 228.3,216.5 226.3,219.0 225.1,220.0 225.4,218.2 224.4,217.0 223.0,216.0 221.2,214.9 218.7,213.5 217.6,213.7ZM483.0,110.6 483.6,112.3 480.7,112.2 477.9,111.8 479.1,110.1 481.3,110.1 483.0,110.6ZM365.6,193.0 366.5,194.3 368.5,196.3 369.8,198.2 372.3,199.3 369.8,200.6 368.2,201.9 367.1,203.8 365.8,204.8 364.5,205.7 362.2,205.1 360.6,205.3 359.3,206.7 357.1,207.7 356.9,206.0 355.9,204.3 355.4,198.8 357.1,198.8 357.2,192.4 361.2,191.8 363.1,191.8 364.6,191.4 365.6,193.0ZM347.2,146.8 349.0,146.2 351.9,146.0 353.6,144.7 355.7,144.0 357.3,143.2 358.6,141.2 360.6,140.2 361.9,142.1 361.7,144.1 363.7,145.4 364.7,146.7 365.9,147.6 367.1,149.4 368.4,150.1 366.9,150.8 364.9,150.8 363.4,150.9 361.4,151.8 359.8,152.8 357.2,152.3 354.6,151.1 353.0,152.5 351.7,153.7 349.4,154.3 348.5,156.0 347.4,154.1 346.6,152.5 345.9,151.1 345.8,148.9 347.2,146.8ZM210.1,72.7 207.0,72.2 205.3,71.3 208.3,71.6 210.1,72.4 210.1,72.7ZM100.4,73.8 96.6,73.2 94.5,71.9 92.3,71.1 93.7,70.1 96.4,70.6 97.9,72.0 99.7,72.8 100.4,73.8ZM220.2,69.9 219.0,71.4 221.4,71.2 223.2,71.9 224.9,72.4 225.9,74.4 225.7,77.1 223.7,76.8 224.1,75.3 221.5,76.6 220.0,75.3 218.1,75.4 214.6,75.4 214.7,73.7 216.2,72.7 218.0,69.8 220.7,68.2 220.2,69.9ZM84.1,63.9 85.8,63.8 85.2,65.8 86.8,67.2 85.0,66.4 83.5,65.0 84.1,63.9ZM174.4,48.5 172.3,49.5 170.7,49.0 172.0,48.2 174.4,48.2 174.4,48.5ZM168.6,43.3 170.9,44.2 172.8,44.9 174.9,45.4 176.3,46.1 173.2,46.8 170.5,47.0 168.0,47.9 164.9,47.0 166.5,46.2 167.3,43.1 168.6,43.3ZM185.1,40.6 183.1,40.7 183.4,38.8 185.1,38.6 186.5,39.9 185.1,40.6ZM150.0,37.1 146.5,37.2 142.6,36.6 144.1,36.1 147.3,35.8 148.9,36.5 150.0,37.1ZM159.0,36.4 159.0,38.3 161.4,36.9 163.5,38.0 164.7,40.5 166.6,39.3 167.9,37.7 168.0,35.8 170.5,35.9 173.1,36.2 175.5,37.0 174.3,38.9 175.5,39.8 171.8,41.9 169.4,42.2 167.5,41.7 165.3,44.1 162.7,46.0 160.2,46.2 158.7,46.9 156.6,48.3 154.4,49.7 152.5,51.7 151.8,53.1 151.7,55.2 154.3,55.5 155.1,57.2 155.9,58.5 158.4,58.2 161.7,58.9 163.5,59.6 164.8,60.4 167.0,60.9 168.9,61.7 171.8,61.8 173.7,62.0 173.4,63.5 174.0,65.3 175.3,67.3 177.9,69.0 180.3,66.6 179.3,63.7 178.1,62.8 180.9,62.0 182.9,60.7 183.9,59.5 182.6,56.8 180.4,55.5 182.5,53.6 181.7,52.0 181.1,49.2 185.4,49.3 187.3,49.5 188.7,49.0 190.4,49.6 192.6,50.6 196.3,51.4 196.8,55.2 198.4,55.5 199.7,56.5 202.3,55.5 204.0,53.6 206.6,54.3 208.9,56.6 210.9,58.7 212.5,60.8 214.1,61.9 216.9,62.3 218.8,64.4 220.9,65.3 221.0,67.3 218.4,68.6 215.5,69.2 213.3,70.7 210.3,71.0 206.5,70.6 203.8,70.6 202.0,70.7 200.5,72.0 198.2,72.8 195.6,75.1 193.6,76.8 195.1,76.5 198.0,74.1 201.7,72.7 204.3,72.5 205.9,73.3 204.2,74.5 204.8,76.5 207.7,78.7 210.6,78.4 212.4,76.4 213.7,78.4 211.5,79.5 207.5,80.6 205.8,81.3 203.8,82.6 202.4,81.0 205.5,79.5 202.6,79.5 200.6,79.8 199.5,78.8 199.5,76.3 197.5,76.1 195.6,77.0 194.4,79.2 192.9,80.0 189.6,80.0 186.9,80.0 184.2,81.6 181.8,82.4 180.1,82.4 177.3,84.7 175.5,85.0 173.4,85.9 172.6,84.6 174.0,82.5 173.6,81.0 173.2,79.4 171.4,78.5 170.4,77.3 167.7,76.1 166.3,75.5 164.6,74.8 162.9,74.1 161.3,74.6 158.5,74.2 155.4,73.9 153.5,73.6 151.8,73.2 147.1,72.9 141.1,72.9 135.0,72.9 129.7,72.9 124.4,72.9 119.1,72.9 113.7,72.9 111.9,72.9 106.7,72.9 101.6,72.9 97.9,71.1 93.4,69.6 92.5,68.1 90.4,66.2 88.0,63.5 88.9,61.7 85.9,59.5 84.0,57.4 82.9,56.2 81.3,55.4 79.2,53.7 77.4,54.3 75.6,55.3 74.1,54.1 71.1,52.8 69.3,52.8 69.3,42.7 69.4,36.1 72.7,36.5 75.5,37.4 77.3,37.5 78.9,36.8 81.0,36.2 83.7,36.4 86.3,35.7 89.3,35.2 91.8,35.5 93.4,34.9 96.4,36.5 98.8,35.3 101.2,36.3 104.0,35.9 106.8,36.7 110.9,37.3 113.4,37.6 115.1,37.5 117.5,38.4 115.0,39.3 118.2,39.7 123.0,39.5 124.5,39.1 126.4,40.2 128.4,39.3 126.6,38.6 129.9,37.9 132.7,38.1 134.5,39.1 136.5,38.9 139.6,39.7 142.4,39.5 145.0,39.5 146.4,38.1 149.1,38.7 149.1,40.4 150.2,38.9 152.5,37.2 150.6,36.1 148.5,35.4 148.6,33.4 150.7,32.1 153.1,32.4 154.9,33.2 157.3,35.2 155.7,36.1 159.0,36.4ZM117.0,30.0 120.1,30.3 122.6,31.2 124.6,30.3 126.2,30.9 127.7,32.6 127.3,30.1 128.9,29.8 130.6,30.1 132.6,30.8 133.7,32.5 137.3,34.7 140.5,35.5 137.4,36.4 134.7,37.5 131.6,37.0 129.6,37.1 126.2,37.7 121.7,38.0 118.6,38.2 115.2,36.8 113.6,37.0 111.4,35.6 115.3,35.1 117.8,35.2 120.1,34.9 116.7,34.5 112.9,34.6 110.4,34.6 113.6,33.2 110.8,33.3 107.7,32.8 109.2,31.5 115.2,29.7 117.0,30.0ZM134.2,29.5 132.7,30.6 129.9,29.4 132.9,29.1 134.2,29.5ZM184.3,30.0 182.6,30.5 180.6,30.4 178.7,30.7 176.2,29.6 181.2,29.1 184.3,30.0ZM166.1,29.9 167.5,31.1 169.2,29.6 173.7,28.9 176.7,30.7 180.0,31.4 181.6,30.7 185.6,31.6 188.0,32.4 191.6,32.8 193.4,33.9 197.7,34.6 199.3,35.3 200.9,37.0 197.7,37.8 201.9,39.0 204.7,39.4 207.2,41.0 210.0,41.1 206.4,44.4 204.2,43.7 201.4,42.0 199.1,42.2 200.7,44.3 203.1,45.1 205.0,47.3 202.2,48.1 197.7,46.7 200.2,48.2 202.1,49.3 197.6,49.2 193.7,48.2 191.6,47.3 189.5,45.9 187.0,45.0 181.8,45.8 180.3,45.2 181.5,43.9 184.9,43.9 188.5,43.6 188.5,42.1 190.8,40.4 189.7,39.0 186.9,38.1 183.3,37.5 182.6,36.0 181.0,35.9 179.6,35.3 175.5,36.0 169.0,35.6 165.2,35.1 162.3,34.8 160.9,34.2 162.7,33.4 160.2,33.4 159.6,31.6 161.0,30.0 162.8,29.3 167.4,28.8 166.1,29.9ZM141.6,28.7 143.7,29.1 146.9,28.9 145.7,30.2 148.4,31.0 148.1,32.6 145.1,33.3 143.4,33.1 137.8,31.1 141.4,30.7 139.5,29.6 141.6,28.7ZM154.3,30.6 152.4,32.0 150.4,31.9 149.3,30.3 150.2,28.7 152.0,28.2 155.7,28.3 159.1,28.7 156.4,30.3 154.3,30.6ZM105.8,33.1 101.2,34.0 96.1,32.2 98.1,30.2 99.7,29.0 97.9,27.9 103.9,27.6 106.5,28.0 111.0,28.1 112.7,28.6 114.6,29.4 112.4,29.8 108.1,31.1 105.8,32.3 105.8,33.1ZM153.6,26.7 150.0,27.3 147.9,26.8 151.4,25.5 152.9,26.1 153.6,26.7ZM144.9,23.6 146.2,24.4 145.5,26.7 142.6,26.8 140.7,26.6 137.8,25.7 139.6,24.3 142.3,23.7 144.8,23.8 144.9,23.6ZM127.6,24.5 129.9,24.9 131.8,24.9 131.0,26.7 125.0,26.9 120.5,27.7 117.8,27.7 121.3,26.4 113.2,26.6 110.7,26.3 113.2,24.5 114.8,24.0 119.8,24.6 123.0,25.7 126.1,25.8 123.6,24.1 125.2,23.5 127.0,23.7 127.6,24.5ZM151.7,22.9 153.6,23.5 157.1,23.5 158.7,24.1 160.3,25.2 163.8,25.7 166.4,25.8 169.3,25.4 172.9,25.3 175.8,25.4 177.7,26.1 174.3,27.7 172.0,27.4 166.9,27.7 163.3,27.7 160.4,27.5 155.7,27.0 154.9,25.1 153.1,24.3 149.4,24.1 147.3,23.6 151.7,22.9ZM113.4,22.0 111.8,23.9 110.2,24.0 106.8,24.8 104.0,25.1 101.6,24.7 104.6,23.4 108.3,22.2 111.0,22.2 113.4,22.0ZM124.1,21.9 120.8,22.4 118.2,21.8 119.6,21.2 122.2,21.1 124.7,21.3 124.1,21.9ZM149.6,21.2 147.0,21.6 145.6,21.2 144.7,19.8 147.0,19.9 150.1,20.6 149.6,21.2ZM142.1,20.8 139.9,21.3 137.0,20.7 133.0,20.7 134.7,20.1 132.6,19.7 135.9,19.3 140.8,19.9 142.1,20.8ZM165.3,18.4 167.4,19.0 165.0,19.5 161.7,20.8 158.6,21.0 154.9,20.7 153.0,20.0 154.4,18.9 151.2,18.9 149.2,18.3 149.3,16.7 152.4,16.0 155.7,15.5 158.0,16.5 161.0,16.9 163.9,17.2 165.3,18.4ZM198.2,12.3 203.0,12.4 206.8,12.6 210.0,13.1 205.6,14.4 201.3,14.7 199.7,15.1 203.6,15.1 199.4,16.2 196.5,16.7 193.5,18.1 189.8,18.4 183.3,19.0 185.7,19.2 184.3,21.0 181.5,21.5 178.2,22.7 181.5,23.1 176.8,24.6 172.1,24.1 166.9,24.4 164.3,24.1 160.9,24.0 164.0,22.8 163.1,21.5 168.9,22.2 166.5,21.0 163.6,20.7 165.1,20.0 168.2,19.6 166.2,18.2 170.3,17.4 174.5,17.0 170.5,16.7 164.3,16.9 161.1,16.3 159.6,15.5 157.6,15.0 159.8,14.1 161.9,14.0 165.4,13.7 168.0,13.1 170.2,13.2 172.1,13.7 173.5,12.7 175.8,12.4 179.0,12.2 184.4,12.1 190.5,12.0 194.4,12.1 198.2,12.3ZM337.1,75.5 338.6,76.6 336.3,77.4 334.8,77.9 332.9,78.6 331.6,77.5 332.0,75.9 334.8,75.4 337.1,75.5ZM198.0,253.6 198.0,257.5 199.9,257.5 198.8,258.9 196.9,258.7 193.8,257.9 191.5,256.9 189.7,255.9 187.3,253.9 188.7,254.3 191.2,255.5 193.6,256.1 195.1,254.1 196.7,253.4 198.0,253.6ZM198.7,198.2 199.4,200.7 200.9,200.9 200.3,202.7 198.4,203.6 198.4,206.6 197.3,208.9 196.2,210.6 195.5,212.2 195.7,213.9 194.6,215.8 195.4,218.8 195.9,220.8 194.9,222.5 193.6,225.2 193.6,226.8 194.1,228.5 192.6,230.8 192.1,232.6 192.5,234.8 192.2,237.2 193.2,238.9 192.8,241.0 192.1,243.4 191.2,244.9 190.8,246.9 189.5,247.7 189.6,249.6 191.4,250.1 192.2,252.5 196.4,252.7 198.1,253.0 196.5,253.0 194.1,254.0 193.8,255.7 191.0,255.2 189.0,253.9 186.8,252.9 186.7,250.7 185.6,246.5 186.3,244.8 188.2,243.4 185.5,242.9 187.2,241.4 187.8,238.4 189.8,239.0 190.7,235.3 189.0,237.1 188.4,234.3 189.0,231.0 189.3,228.1 189.2,226.1 191.0,223.1 192.2,220.3 193.0,217.6 192.6,215.0 193.1,213.5 192.9,211.3 193.9,209.1 194.3,205.7 194.8,202.0 195.4,198.0 195.3,195.1 194.9,192.6 196.3,191.3 197.4,193.7 197.8,196.2 198.7,198.2ZM516.2,126.8 514.6,127.6 513.2,127.1 513.1,125.6 515.9,124.3 517.4,125.0 516.2,126.8ZM546.9,71.5 550.0,72.1 552.1,73.4 552.9,75.0 555.6,75.0 557.1,74.3 560.0,73.8 559.1,75.4 557.8,78.0 556.6,79.7 554.5,79.4 552.9,80.1 553.4,81.6 553.1,83.7 551.1,83.6 547.6,85.3 546.4,86.2 544.3,86.9 542.4,87.9 540.9,89.0 538.4,89.5 537.1,90.4 535.2,90.8 535.8,89.3 537.2,88.1 534.7,87.8 532.7,89.1 531.6,90.2 529.9,90.3 529.9,92.3 531.4,93.4 534.8,92.7 536.4,93.4 537.8,94.3 535.3,94.8 532.7,96.7 531.8,97.9 533.7,98.9 534.4,100.7 535.5,102.3 536.7,103.7 535.6,105.5 537.1,107.0 536.3,109.8 534.0,111.9 532.6,114.2 530.9,116.4 528.5,118.0 526.0,119.5 524.0,119.7 522.3,119.9 518.8,121.7 517.0,122.0 516.3,123.8 514.9,122.7 512.9,121.4 510.3,121.2 509.7,119.5 508.1,119.2 505.7,119.4 504.0,119.6 501.6,120.1 501.0,122.4 499.8,121.2 497.7,121.3 496.9,119.2 495.4,117.2 493.5,117.5 493.7,115.4 495.4,113.9 495.4,111.1 494.1,109.6 491.1,109.5 490.9,107.6 488.1,108.0 486.1,109.1 484.4,110.4 482.2,110.2 480.0,109.7 477.9,111.5 476.7,110.4 474.6,110.3 472.6,109.9 471.1,109.1 469.2,107.9 466.4,106.5 464.9,105.9 461.7,105.1 460.0,104.0 459.5,102.0 460.1,100.4 458.4,96.9 455.5,96.2 453.6,94.0 453.0,92.5 451.4,91.5 451.0,89.9 452.9,88.2 456.0,88.1 459.0,86.8 462.4,85.1 463.8,83.2 462.2,80.1 465.7,79.4 467.9,75.9 471.4,76.4 472.5,73.9 475.3,72.5 476.5,73.6 478.0,74.5 480.5,75.2 481.7,76.6 481.0,78.7 483.8,79.8 486.2,80.0 488.3,81.2 490.2,83.0 493.2,84.0 496.9,84.4 499.3,84.2 501.0,84.4 503.7,85.5 505.8,85.5 508.7,85.1 511.5,84.5 514.2,84.4 516.3,83.8 517.6,82.8 518.5,81.6 518.9,79.8 521.7,80.3 523.5,79.4 526.2,78.7 527.5,77.5 531.3,76.8 532.9,76.4 531.3,75.1 529.9,74.5 528.5,75.2 526.8,74.9 525.3,74.4 526.6,72.6 527.4,71.3 529.6,72.0 532.1,70.9 533.7,68.2 534.6,66.6 537.3,65.0 539.7,65.0 542.3,65.5 543.9,66.1 545.0,67.9 546.3,69.8 546.9,71.5ZM314.9,151.1 312.9,150.8 309.6,151.1 306.6,152.3 306.4,150.8 305.8,149.1 305.1,147.7 305.4,145.6 305.6,143.3 306.0,141.7 307.8,142.0 309.7,141.8 311.2,142.0 312.9,142.5 315.0,142.9 315.4,145.4 314.7,146.9 314.2,148.9 315.0,150.4 314.9,151.1ZM343.2,156.0 340.9,155.9 337.2,155.9 336.7,153.4 335.5,152.3 335.6,150.3 336.4,148.5 338.0,147.5 339.7,148.2 341.0,146.8 341.7,145.2 343.0,143.3 344.1,140.8 345.6,139.4 345.2,137.8 346.6,139.5 347.5,142.3 345.2,142.2 345.9,144.1 347.4,146.3 346.3,148.6 345.7,150.3 346.6,152.5 347.4,154.1 348.3,155.5 346.9,156.5 345.5,156.0 343.2,156.0ZM374.8,153.8 374.7,155.8 373.5,158.1 373.0,160.4 372.6,162.4 372.0,163.9 372.0,165.9 372.2,168.0 372.5,169.6 372.7,171.6 374.6,174.8 371.6,174.9 370.6,176.3 370.7,179.2 370.4,181.0 372.2,182.0 372.8,183.6 370.7,182.6 368.7,181.6 367.2,181.2 365.2,180.1 363.2,180.0 361.7,179.3 359.8,179.5 359.5,177.6 358.8,175.8 358.7,174.1 356.5,173.0 354.5,172.7 353.8,174.2 352.2,174.2 350.4,173.4 349.5,171.8 343.8,170.4 341.9,170.8 342.2,169.3 343.6,168.7 345.1,168.0 347.0,167.7 348.5,166.3 349.2,163.1 351.2,161.3 351.7,159.5 351.8,156.9 352.7,154.8 353.0,152.5 354.6,151.1 356.1,151.7 358.5,152.5 360.4,151.8 363.4,150.9 364.9,150.8 366.9,150.8 368.7,150.7 369.7,152.2 371.8,152.2 374.8,153.8ZM343.1,168.5 341.2,169.0 339.7,167.1 341.1,166.1 341.0,164.5 342.4,163.5 344.9,164.4 345.6,162.4 344.6,159.9 345.4,157.9 343.6,157.7 343.2,156.0 345.5,156.0 346.9,156.5 348.5,156.0 349.4,154.3 351.7,153.7 352.7,154.8 351.8,156.9 351.6,158.5 351.4,160.1 350.0,162.2 348.4,164.8 348.0,166.9 345.9,168.8 344.2,168.0 343.1,168.5ZM186.0,160.3 184.4,159.3 182.4,159.3 179.8,157.5 180.2,156.0 181.5,155.2 182.9,153.2 182.2,150.1 182.3,148.1 181.8,146.3 182.3,144.8 184.7,143.4 185.8,141.1 188.0,140.3 189.5,140.0 190.9,139.1 192.4,137.9 192.0,139.4 190.9,140.8 190.2,142.7 190.8,144.7 191.1,146.4 194.4,147.4 196.6,149.2 198.6,149.1 200.3,149.2 199.6,150.7 199.8,153.2 199.4,155.0 200.6,156.0 201.1,157.8 199.9,156.4 195.9,157.0 196.9,158.2 195.5,159.0 196.3,161.0 196.5,162.8 195.7,167.6 194.3,166.7 195.5,164.8 194.1,164.0 192.4,163.9 190.1,164.1 189.0,162.2 187.7,160.9 186.0,160.3ZM172.5,145.4 171.2,144.6 170.1,143.1 168.9,142.1 167.5,141.4 169.1,140.5 170.9,140.9 172.4,142.2 172.6,143.9 172.5,145.4ZM173.7,118.8 175.3,118.9 178.3,119.5 180.7,120.0 182.9,121.5 184.5,122.3 186.8,123.2 188.1,123.9 186.7,124.6 184.3,124.5 181.8,124.7 183.0,123.7 181.1,123.1 180.1,121.6 177.4,121.2 174.5,120.5 172.8,119.7 171.6,120.6 169.7,121.2 171.1,119.5 173.3,119.0 173.7,118.8ZM350.2,73.6 348.5,73.4 346.5,73.0 344.2,73.1 342.3,71.9 343.1,70.3 345.0,69.5 346.7,69.1 348.9,69.9 351.2,70.5 352.7,71.1 352.2,72.8 350.4,73.2 350.2,73.6ZM337.6,62.3 339.5,63.4 341.3,63.7 344.3,63.9 345.5,65.3 346.1,67.4 346.7,69.1 345.0,69.5 343.1,70.3 342.3,71.9 344.2,73.1 342.9,74.2 341.6,75.2 338.7,75.4 337.1,75.5 335.2,75.0 333.3,75.3 334.4,72.9 331.8,72.5 330.7,70.9 330.6,67.8 332.2,67.1 332.6,65.5 334.1,64.4 335.6,64.0 335.2,62.3 337.6,62.3ZM396.6,137.4 395.9,139.1 394.2,140.4 394.7,138.5 396.1,137.9 396.6,137.4ZM342.6,61.1 341.5,62.6 339.6,61.6 342.0,60.2 342.6,61.1ZM339.4,59.6 337.2,61.4 335.2,62.3 334.4,59.5 336.8,58.4 338.8,57.4 338.2,58.9 339.4,59.6ZM192.5,125.0 194.1,124.7 195.6,125.1 196.9,126.2 198.5,126.9 197.0,127.2 195.3,127.6 193.8,127.5 192.1,126.9 192.5,125.0ZM341.3,118.3 335.2,121.7 330.1,125.2 327.6,125.9 325.6,126.1 324.8,124.7 323.2,123.4 317.2,119.5 311.2,115.6 304.6,111.3 304.6,108.7 307.5,107.4 309.2,107.1 310.7,106.7 313.4,105.1 314.5,103.6 317.7,102.6 316.9,99.7 316.1,97.5 317.9,96.5 319.8,96.2 322.6,94.9 325.6,94.6 328.6,94.5 331.1,94.0 333.0,94.0 335.0,94.3 334.9,96.9 334.5,98.4 333.5,100.7 335.0,101.8 336.1,102.9 336.9,106.1 337.4,107.7 337.2,110.0 337.1,111.7 336.6,113.6 337.6,114.9 338.3,116.7 340.6,117.2 341.3,118.3ZM177.2,166.1 178.2,164.7 176.1,164.0 176.1,161.9 177.1,160.5 177.6,158.6 179.8,157.5 181.6,158.6 183.9,159.5 186.0,160.3 185.7,162.8 183.8,164.6 181.6,165.3 180.5,166.9 179.2,168.8 177.7,167.7 177.2,166.1ZM382.1,107.6 381.2,109.6 380.3,110.8 378.9,109.5 377.6,106.9 378.2,109.0 379.3,110.8 380.6,113.5 381.9,115.5 383.5,117.5 385.2,120.5 378.5,120.9 371.6,120.9 364.4,120.9 364.4,114.3 364.4,108.0 363.9,106.6 364.1,104.7 367.1,103.8 368.8,104.3 370.6,104.8 372.8,104.6 375.1,103.9 376.8,105.0 378.7,104.8 380.9,104.5 382.1,107.6ZM395.3,137.7 394.0,136.1 392.7,134.9 391.2,134.2 389.5,133.8 387.4,133.4 384.8,134.4 385.3,131.0 386.1,129.3 388.3,128.0 389.3,130.1 389.8,131.7 393.2,134.2 395.2,136.3 396.6,137.4 395.3,137.7ZM303.9,85.5 303.3,83.5 305.8,82.2 308.0,82.5 310.4,82.5 312.3,82.8 316.6,82.8 320.6,84.3 323.2,84.7 325.3,84.5 323.7,86.7 321.4,87.1 320.2,88.7 319.5,90.1 319.2,91.9 317.4,93.4 316.2,94.8 313.9,94.8 312.2,94.8 310.4,96.1 308.9,95.3 306.7,94.0 307.5,92.3 307.4,90.6 307.5,88.6 307.8,86.9 307.1,85.5 305.3,84.8 303.9,85.5ZM363.2,57.3 361.6,55.8 363.7,54.3 366.0,54.0 367.9,54.3 369.7,54.3 368.7,55.6 369.3,57.3 367.0,57.8 365.5,57.2 363.2,57.3ZM387.4,133.4 389.5,133.8 391.2,134.2 392.7,134.9 394.0,136.1 395.3,137.7 394.1,139.3 395.2,140.4 396.3,142.2 397.7,143.7 403.5,145.8 399.9,151.1 397.6,151.2 396.0,152.4 394.4,153.0 392.5,152.4 390.9,153.2 389.1,153.8 385.5,152.1 383.7,151.5 382.8,150.2 381.7,148.3 380.6,147.2 378.6,146.2 380.1,145.1 380.4,143.0 380.9,141.1 381.9,139.9 382.7,138.5 384.5,135.9 384.8,134.4 386.8,134.7 387.4,133.4ZM370.8,37.2 373.3,39.6 371.7,41.0 373.7,43.0 372.5,44.5 374.1,45.9 376.0,48.2 373.7,50.2 369.9,52.4 366.7,52.6 363.5,53.2 360.7,53.6 357.9,52.1 358.3,50.3 357.4,48.7 359.9,46.5 364.0,44.6 365.0,43.5 362.5,42.7 361.8,39.2 359.1,38.0 356.7,37.1 359.7,37.6 362.1,37.5 364.0,38.0 365.7,37.2 366.5,35.9 369.3,35.3 371.6,36.0 370.8,37.2ZM637.1,190.8 636.3,192.5 635.2,191.5 636.7,191.1 637.1,190.8ZM211.2,252.2 213.3,251.1 214.8,251.6 217.3,251.6 214.4,252.8 212.1,253.0 211.2,252.2ZM226.6,155.5 225.0,156.3 223.1,155.9 223.7,154.3 223.3,152.5 224.1,149.8 226.0,150.4 227.9,151.9 227.1,154.2 226.6,155.5ZM337.0,85.1 335.6,86.1 335.5,84.2 337.0,85.1ZM326.4,70.4 328.5,71.1 330.1,71.9 331.8,72.5 334.4,72.9 333.5,74.1 332.8,75.6 330.7,76.9 332.2,78.2 332.0,79.9 333.4,81.6 331.6,83.3 328.1,82.8 325.5,83.4 323.2,84.7 321.2,83.9 317.3,83.5 317.5,81.7 317.9,78.2 316.0,76.3 314.7,75.4 312.0,74.7 314.1,73.1 317.1,73.5 316.6,71.5 318.2,72.3 322.4,70.9 322.9,69.4 324.5,69.1 326.4,70.4ZM339.7,167.1 337.9,165.3 336.7,163.8 335.6,162.0 336.5,159.5 337.5,158.1 340.1,158.1 340.0,156.0 342.0,156.1 343.6,157.7 345.4,157.9 344.6,159.9 345.6,162.4 344.9,164.4 343.3,164.3 341.0,164.5 341.1,166.1 339.7,167.1ZM309.9,63.0 309.0,64.2 306.5,63.9 306.5,62.0 309.9,63.0ZM314.7,55.8 312.8,57.7 314.6,57.4 316.5,57.4 316.1,58.9 314.5,60.5 316.3,60.6 318.0,62.9 320.3,65.2 323.0,66.2 321.9,67.9 321.0,69.7 318.6,69.7 315.6,70.2 313.6,70.7 311.9,70.5 309.7,70.8 312.3,69.0 313.9,68.6 311.1,68.3 312.5,67.0 311.9,64.9 314.5,65.1 313.6,62.9 311.4,62.6 311.0,60.8 309.1,59.0 309.7,57.2 311.1,55.8 314.7,55.8ZM393.9,86.2 393.7,84.2 391.7,83.3 395.4,83.2 397.8,84.0 400.8,84.4 402.5,85.6 401.7,86.9 400.0,86.7 397.5,86.9 395.8,86.1 393.9,86.2ZM321.9,149.5 319.1,150.5 316.5,151.6 314.9,151.1 314.2,148.9 314.7,146.9 315.4,145.4 315.0,142.9 314.8,140.5 317.9,140.4 320.0,140.4 320.7,141.9 320.8,144.6 320.9,146.8 321.5,148.8 321.9,149.5ZM305.0,146.3 303.6,147.0 302.7,144.8 301.1,144.0 300.2,142.1 298.4,142.5 296.5,144.2 295.0,142.4 293.9,141.1 293.9,139.5 295.6,139.0 296.5,137.6 298.2,138.0 299.6,138.5 301.2,138.8 303.0,138.3 304.4,139.0 304.7,140.8 305.7,141.9 306.1,144.8 305.3,146.3 305.0,146.3ZM290.1,136.6 292.2,135.8 293.9,135.8 295.4,136.0 293.8,136.4 292.1,136.4 290.1,136.6ZM293.1,140.4 291.4,139.5 290.4,138.0 291.9,137.8 295.6,137.6 295.3,139.2 293.1,140.4ZM336.9,158.2 337.2,155.9 340.0,156.0 340.1,158.1 337.5,158.1 336.9,158.2ZM367.3,86.1 366.3,87.4 364.3,87.2 362.2,87.7 363.4,88.7 361.5,89.0 360.8,90.7 362.7,92.1 361.1,92.6 361.2,95.2 358.5,94.5 357.9,93.1 356.9,91.1 355.8,89.6 356.8,88.1 358.5,87.2 360.2,86.9 362.1,86.6 363.5,86.1 366.4,86.5 367.3,86.1ZM236.9,13.1 242.8,12.0 249.1,12.1 251.3,11.5 257.6,11.3 271.8,11.5 282.9,12.9 279.7,13.6 272.9,13.7 263.3,13.9 270.5,14.0 275.8,14.6 279.3,14.1 280.8,14.7 278.8,15.7 283.3,15.1 292.0,14.4 297.3,14.7 291.0,16.7 284.4,17.5 288.5,17.5 286.4,18.8 285.0,20.0 285.0,22.0 287.2,23.1 284.4,23.2 281.5,23.8 284.7,24.7 285.2,26.2 283.3,26.4 285.6,27.9 281.6,28.0 283.7,28.8 280.6,29.7 278.1,29.7 280.3,30.9 276.8,30.9 278.3,31.9 280.7,32.9 281.3,34.4 278.2,34.7 276.8,34.0 274.6,33.0 273.1,35.2 277.8,35.2 280.3,35.3 275.5,36.9 270.7,38.3 265.5,38.9 263.5,38.9 261.7,39.6 259.2,41.5 255.4,42.7 251.8,43.2 249.2,43.6 247.7,44.7 246.8,47.1 243.9,48.6 244.6,50.0 243.8,51.4 242.9,53.2 240.4,53.3 237.8,51.8 234.2,51.8 232.5,50.8 231.3,49.1 228.2,46.9 227.1,44.1 224.6,42.5 224.1,40.6 225.8,38.5 228.5,37.8 229.6,35.7 227.5,36.3 225.0,36.8 222.8,36.2 223.4,34.1 225.0,34.1 228.6,34.5 225.6,33.4 224.0,32.8 222.2,33.1 220.7,32.6 222.7,31.0 220.2,29.1 218.1,27.2 215.8,26.5 211.1,24.7 207.3,24.6 202.6,24.6 198.2,24.8 196.2,24.2 193.1,23.1 197.7,22.5 201.3,22.4 193.7,22.0 189.7,21.3 196.7,19.7 203.2,18.9 199.1,17.6 200.6,16.9 206.8,15.6 209.4,15.4 212.8,14.2 218.3,13.9 223.8,13.9 225.7,14.4 230.4,13.4 234.7,14.1 237.2,14.2 240.8,14.8 236.6,13.9 236.9,13.1ZM159.8,135.6 157.8,135.2 156.0,134.2 156.9,131.4 159.2,131.4 158.1,129.9 158.2,128.3 159.9,128.3 161.5,128.3 161.4,131.8 163.2,132.0 161.5,133.2 160.8,134.7 159.8,135.6ZM213.8,145.1 216.0,146.9 217.7,148.8 218.1,151.0 216.8,152.8 217.6,154.1 219.5,156.6 217.5,157.0 215.9,157.7 214.0,156.8 213.4,155.1 213.7,153.6 213.1,151.9 212.0,150.8 210.8,149.4 212.4,147.8 212.4,146.2 213.8,145.1ZM164.8,136.9 164.0,135.5 162.1,134.9 161.5,133.2 163.2,132.0 164.7,131.8 166.3,131.9 168.1,131.8 169.7,131.8 171.1,132.6 169.9,134.0 168.0,135.0 166.6,135.5 165.3,136.8 164.8,136.9ZM353.5,78.4 354.5,79.6 353.0,79.9 350.2,79.6 348.4,79.6 348.9,81.2 350.1,82.4 351.4,83.5 353.0,84.2 351.1,83.8 348.5,82.7 347.0,81.3 346.5,79.9 344.8,80.4 345.9,78.9 347.9,78.5 349.4,77.3 351.3,78.3 352.8,78.6 353.5,78.4ZM189.9,124.6 192.5,125.0 192.5,126.6 191.3,127.6 189.4,127.6 187.6,127.4 189.4,127.1 191.4,126.8 190.6,125.4 189.9,124.6ZM348.8,76.7 349.0,75.2 351.1,74.9 353.2,74.9 355.0,74.2 356.4,73.7 358.9,74.1 360.4,74.9 358.4,76.5 357.4,77.7 354.8,77.9 352.8,78.6 351.3,78.3 350.0,77.5 348.8,76.7ZM541.2,178.0 539.7,178.4 540.4,176.5 542.2,175.8 541.2,178.0ZM529.6,174.4 531.3,174.7 529.7,175.8 527.5,176.1 529.1,175.0 529.6,174.4ZM538.5,174.4 535.6,175.9 533.2,175.7 534.6,174.6 536.9,175.0 538.5,174.4ZM513.1,172.0 516.5,172.2 520.2,172.3 523.5,173.8 525.7,174.9 523.7,175.6 521.7,174.8 520.1,174.9 518.3,174.8 516.6,174.4 514.5,173.8 512.5,173.8 509.3,173.1 507.3,172.2 508.5,170.5 510.7,170.6 512.1,171.3 513.1,172.0ZM551.9,165.5 552.6,166.9 551.1,166.1 548.6,166.1 550.0,165.0 551.9,165.5ZM558.5,162.0 559.0,164.9 560.8,166.0 562.3,164.1 564.3,163.0 565.9,163.0 567.4,163.6 570.7,164.6 570.7,170.4 570.7,176.2 569.1,174.8 567.3,174.4 564.6,175.0 565.4,173.5 566.1,171.1 565.2,169.6 561.8,168.1 557.6,166.3 556.4,167.3 554.6,165.0 556.6,164.4 555.1,163.9 552.8,162.5 554.4,161.2 558.2,161.4 558.5,162.0ZM542.6,157.5 541.2,159.2 538.2,159.2 535.2,159.3 533.7,159.6 535.0,162.5 539.3,161.1 537.6,162.7 536.0,163.4 537.7,165.7 539.0,168.3 538.0,170.0 538.2,167.9 536.4,168.6 534.9,166.4 535.1,164.7 534.0,167.3 534.1,169.8 532.2,169.6 532.7,167.9 532.4,166.2 531.1,165.0 532.1,162.4 533.0,159.7 534.9,157.7 538.5,158.4 540.6,158.4 542.3,157.1 542.6,157.5ZM548.8,158.0 548.7,159.5 548.2,161.4 547.0,160.5 546.5,158.2 547.4,156.1 548.6,157.3 548.8,158.0ZM529.6,156.8 531.5,158.4 529.4,158.6 528.9,161.4 527.2,162.6 527.2,164.4 526.5,167.1 524.2,167.3 522.2,166.1 519.2,166.2 517.4,165.4 515.7,162.8 513.9,160.8 513.7,159.3 513.9,157.6 515.0,156.4 516.5,158.6 518.8,158.4 520.6,157.3 522.3,157.8 524.7,155.0 526.0,152.3 528.0,152.3 529.6,152.6 528.6,154.2 529.9,155.9 529.6,156.8ZM508.1,170.4 506.2,170.4 504.7,169.0 502.4,167.5 500.3,165.0 499.4,163.6 498.0,161.2 496.5,159.7 495.9,158.1 495.3,156.8 493.7,155.6 492.8,154.1 491.4,153.1 489.6,151.2 493.3,150.7 494.9,152.4 496.3,153.6 498.9,156.3 500.7,156.3 502.2,157.5 503.2,159.0 504.6,159.8 503.9,161.3 505.5,161.9 506.5,164.2 508.6,165.4 508.2,167.7 508.1,170.4ZM458.4,96.9 460.3,99.0 460.8,101.3 460.0,104.0 461.7,105.1 464.2,106.3 462.4,108.8 464.1,109.5 465.8,110.4 468.1,111.4 470.5,111.6 472.9,112.7 475.1,113.1 476.8,112.3 476.7,110.4 477.9,111.5 479.5,112.5 482.2,112.3 483.7,111.2 486.1,109.1 488.1,108.0 489.6,108.4 491.7,108.7 493.0,109.8 492.7,111.9 489.1,112.8 488.2,115.3 487.3,117.6 485.8,119.0 484.8,120.8 483.8,118.0 482.1,118.2 483.4,117.1 484.2,115.6 481.6,115.3 479.9,115.1 478.9,113.8 477.4,113.0 478.1,115.1 476.6,116.4 477.4,118.0 478.3,120.8 476.8,121.4 474.6,121.8 473.8,124.2 471.2,125.4 469.2,127.5 467.9,128.6 466.1,129.7 465.2,131.0 463.6,131.6 462.3,133.1 462.6,135.4 462.0,138.6 462.0,141.6 460.2,143.0 459.2,144.1 457.8,145.8 456.2,144.2 455.3,141.7 454.7,139.9 453.1,137.3 452.7,135.1 450.7,131.6 450.0,128.1 449.5,125.9 449.5,123.7 449.1,122.0 446.5,123.1 443.0,120.7 441.2,117.9 442.4,116.7 446.3,116.7 445.9,115.2 444.7,112.9 445.5,110.2 447.6,110.4 449.5,108.5 450.6,106.7 452.3,104.9 453.8,102.6 452.4,101.8 451.1,99.0 454.7,98.7 456.7,98.4 458.4,96.9ZM309.0,64.2 307.9,67.1 304.8,68.1 302.3,67.9 303.7,66.0 302.8,64.2 305.2,62.8 306.5,62.0 306.5,63.9 309.0,64.2ZM415.9,93.9 417.4,93.5 418.7,92.5 420.7,92.2 423.9,93.3 427.3,95.1 428.8,96.6 428.1,98.8 428.4,100.4 428.2,102.8 429.7,104.2 428.2,107.0 429.8,109.0 431.5,109.8 431.6,111.3 430.0,113.4 429.3,115.4 426.0,114.9 424.0,114.5 422.0,114.2 421.3,112.1 419.1,112.1 417.3,112.9 415.1,112.3 413.3,111.0 411.6,110.5 410.4,108.8 409.1,106.4 407.0,106.1 405.4,105.9 405.1,103.6 404.2,102.3 402.0,101.3 400.7,99.6 402.0,97.6 400.7,96.0 399.6,93.9 398.6,92.5 398.4,89.9 399.9,90.1 402.0,91.1 404.8,89.8 406.5,92.0 407.5,93.2 409.2,93.6 410.4,94.4 412.9,94.8 415.7,94.3 415.9,93.9ZM400.7,96.0 402.0,97.6 400.7,99.6 402.0,101.3 404.2,102.3 405.1,103.6 405.4,105.9 402.8,108.3 399.5,108.1 394.5,104.6 391.8,103.3 389.7,102.8 389.0,100.7 392.9,98.8 393.6,96.7 394.4,94.9 396.1,93.5 398.1,93.8 400.7,96.0ZM294.2,41.9 295.8,44.2 293.5,45.6 288.4,46.8 286.8,47.1 284.5,46.9 279.5,46.3 281.3,45.5 277.4,44.6 280.6,44.3 276.8,43.4 278.0,42.2 280.6,41.9 283.4,43.1 286.1,42.2 288.4,42.7 291.3,41.7 294.2,41.9ZM383.5,101.9 382.2,103.3 383.0,104.7 382.1,107.6 380.9,104.5 381.8,103.0 382.4,101.2 383.5,101.9ZM347.6,92.0 347.0,93.4 345.5,94.2 342.1,93.1 344.4,92.4 346.2,92.2 347.6,92.0ZM336.4,86.7 337.4,88.0 337.2,90.4 335.7,90.8 334.9,88.2 336.4,86.7ZM342.0,76.9 344.5,77.3 344.8,78.9 341.9,79.3 342.4,81.6 344.0,82.5 344.9,84.0 346.9,85.4 348.7,85.8 351.1,87.3 352.7,88.3 350.0,88.1 350.5,89.9 348.6,92.5 348.6,90.7 347.4,88.8 346.1,87.8 344.2,86.8 341.5,85.9 339.9,84.7 338.7,83.7 338.1,81.9 335.8,81.1 334.0,82.2 332.5,81.3 332.6,79.4 334.8,77.9 336.3,77.4 338.4,77.4 339.8,76.5 341.6,76.2 342.0,76.9ZM182.1,127.1 184.2,127.7 182.7,128.5 180.7,127.6 182.1,127.1ZM383.2,102.4 385.5,102.6 389.0,100.7 389.7,102.8 385.8,104.0 387.6,105.8 385.3,106.9 384.1,108.1 382.1,107.8 383.0,104.7 383.2,102.4ZM559.4,99.3 558.6,101.0 556.9,100.8 555.3,101.4 556.3,99.4 558.1,98.9 559.4,99.3ZM570.6,94.0 570.0,95.4 569.3,97.5 567.1,98.4 563.9,98.5 561.4,100.5 560.1,98.5 557.0,98.9 554.9,99.7 552.9,99.8 554.7,101.1 553.5,104.1 551.5,104.1 551.9,102.5 550.1,100.8 551.7,100.3 554.5,98.2 555.8,97.0 559.3,96.5 561.2,96.8 563.1,93.7 566.9,92.8 569.0,89.9 568.7,87.9 571.3,86.4 572.3,88.9 570.6,92.1 570.6,94.0ZM575.8,81.5 578.3,81.1 578.7,83.1 576.1,83.6 574.5,85.3 571.8,84.1 570.8,86.1 568.8,86.1 568.6,84.3 569.4,83.0 571.3,82.9 571.9,80.4 574.5,80.9 575.8,81.5ZM446.2,84.9 442.8,86.4 441.4,87.7 438.6,86.8 438.2,85.4 437.5,83.6 435.4,82.3 432.3,82.4 430.2,82.7 428.5,81.1 427.1,80.4 424.3,79.1 419.4,80.0 419.5,86.6 417.3,85.3 414.1,85.1 411.3,83.3 410.5,81.7 411.2,79.6 412.7,79.3 414.3,79.5 414.6,77.8 412.5,76.8 411.0,76.4 408.9,77.1 407.3,77.5 405.4,75.1 402.6,74.0 403.6,72.6 404.5,70.3 406.4,71.3 410.3,68.1 413.0,68.1 416.9,69.3 419.1,70.0 420.9,69.3 423.8,69.2 426.0,70.1 429.0,69.7 426.6,67.6 428.3,66.8 429.7,65.8 428.4,64.6 435.9,63.4 441.2,62.3 442.8,61.5 446.0,61.9 446.5,63.8 448.4,63.3 450.7,63.9 452.2,64.8 456.7,63.1 458.3,65.1 462.3,69.6 465.7,69.7 468.2,69.2 470.1,70.6 472.1,71.7 474.4,71.4 474.0,73.7 472.4,75.6 467.9,75.9 466.6,79.0 462.2,80.1 463.8,83.2 462.7,84.7 460.7,83.8 458.1,83.6 455.1,83.6 451.9,83.0 450.6,84.4 447.7,83.8 446.2,84.9ZM392.9,161.5 393.9,163.0 392.2,164.4 391.3,165.8 390.4,167.7 387.1,166.5 380.6,161.9 380.3,159.8 381.6,157.9 381.5,154.6 380.5,152.4 381.5,151.4 382.8,150.2 383.7,151.5 385.5,152.1 387.8,153.6 390.3,153.9 392.5,152.4 394.4,153.0 392.9,155.0 392.9,161.5ZM446.2,84.9 447.7,83.8 450.6,84.4 451.9,83.0 454.5,83.8 458.1,83.6 460.7,83.8 462.7,84.7 459.6,86.1 456.7,87.0 454.2,87.9 451.2,89.1 447.6,90.2 445.4,89.6 443.5,89.7 445.6,89.0 447.6,88.6 449.9,87.3 447.8,86.4 445.2,86.2 446.7,85.0 446.2,84.9ZM504.0,141.1 502.4,138.3 502.0,136.2 503.1,134.7 505.4,134.4 507.1,134.6 508.5,135.3 510.9,134.8 511.1,138.1 508.1,139.4 507.0,140.6 505.5,141.4 504.0,141.1ZM548.2,91.4 549.7,93.5 550.2,96.7 547.9,98.0 546.5,98.7 544.9,98.9 545.0,96.6 544.2,94.7 544.3,92.9 545.9,92.0 547.9,91.8 548.2,91.4ZM356.9,85.2 355.7,84.3 356.7,83.2 358.1,83.8 356.9,85.2ZM405.3,106.7 406.1,109.2 404.4,108.4 402.8,108.3 404.1,106.6 405.3,106.7ZM507.1,134.6 507.7,132.3 506.3,130.8 506.2,129.0 504.8,127.6 503.1,128.1 501.5,127.8 499.7,128.9 499.6,127.3 500.1,125.4 498.8,124.3 499.9,121.9 500.7,120.3 502.7,121.5 503.5,123.1 505.7,123.1 506.4,124.6 504.7,125.8 506.8,126.8 508.3,128.9 509.4,130.5 510.8,131.7 510.9,134.8 509.3,134.1 507.1,134.6ZM383.7,100.8 384.0,98.5 383.7,100.8ZM306.3,152.2 304.0,151.4 302.4,150.1 300.9,149.1 299.7,147.9 301.0,145.9 302.7,144.8 303.3,146.6 305.0,146.3 304.7,148.5 306.5,149.9 306.3,152.2ZM346.4,119.4 344.1,119.0 341.3,118.3 339.1,116.3 337.7,115.7 336.6,113.6 337.1,111.7 337.2,110.0 337.4,107.7 336.9,106.1 337.9,105.0 338.9,103.5 340.3,102.5 342.5,101.7 344.7,101.8 347.1,102.6 347.9,104.2 349.5,104.6 352.0,105.3 353.9,106.2 355.7,104.9 355.8,102.7 357.1,101.9 360.7,102.0 362.0,102.8 364.3,103.3 364.4,105.5 364.4,108.0 364.4,114.3 364.4,120.9 364.4,124.4 362.4,124.4 355.3,121.8 348.2,118.4 346.4,119.4ZM465.4,146.6 465.1,148.5 462.8,149.4 462.0,148.0 461.7,145.4 462.5,142.5 463.7,143.5 464.5,144.8 465.4,146.6ZM371.5,211.5 371.3,213.5 370.0,214.3 368.0,213.1 369.9,211.3 371.5,211.5ZM360.4,63.4 357.8,61.9 357.4,60.4 359.5,59.8 362.5,60.0 364.2,59.8 367.1,61.1 365.8,62.5 363.5,64.2 361.7,64.2 360.4,63.4ZM357.4,60.4 358.4,57.9 360.0,57.3 361.5,58.7 363.2,57.3 364.7,56.9 367.0,57.8 369.4,58.2 370.1,60.1 368.2,60.8 365.4,60.3 362.5,60.0 359.5,59.8 357.4,60.4ZM310.8,96.4 313.5,97.1 315.4,97.5 316.8,98.6 317.5,101.6 315.3,102.9 313.5,103.8 311.4,105.8 309.2,107.1 307.5,107.4 304.6,108.7 304.6,110.8 303.3,111.8 301.2,112.0 299.7,112.2 299.2,113.6 297.8,116.0 295.3,117.9 294.7,120.3 293.8,121.8 289.8,121.9 290.5,120.6 291.0,119.1 292.6,116.7 293.6,115.4 294.3,113.3 296.6,110.9 299.2,110.0 300.6,108.7 303.0,106.8 302.6,104.6 303.2,103.0 304.6,100.9 306.4,100.1 307.7,99.4 308.9,97.5 310.8,96.4ZM367.3,74.3 368.9,73.8 371.0,74.5 372.3,75.8 373.0,77.3 371.3,77.4 370.6,78.9 370.0,76.8 368.4,75.0 367.3,74.3ZM408.1,182.2 409.0,184.1 409.3,186.2 409.6,187.9 408.6,189.2 407.9,191.9 407.2,194.0 406.3,196.4 405.2,199.8 404.5,202.3 403.7,204.3 402.3,204.8 400.7,205.5 398.3,204.4 397.7,201.9 397.1,200.5 397.2,197.9 398.9,195.7 398.6,193.7 398.2,191.0 399.0,188.8 400.9,188.4 403.3,187.0 404.8,185.9 405.1,184.3 406.8,183.3 407.5,181.4 408.1,182.2ZM147.3,114.0 146.6,115.6 146.2,119.2 146.3,121.1 147.2,123.3 148.4,124.6 149.5,126.5 151.4,127.0 153.7,127.2 156.4,126.7 158.6,125.7 159.2,123.2 160.7,122.2 162.6,121.8 164.2,121.9 165.7,122.1 164.7,124.0 164.3,126.2 163.0,127.1 161.7,128.0 159.9,128.3 158.2,128.3 158.1,129.9 159.2,131.4 156.9,131.4 156.0,132.9 154.0,132.2 151.7,131.2 149.2,132.0 147.1,131.7 144.1,130.5 140.7,129.5 139.3,128.6 137.8,128.0 136.0,127.5 133.3,125.7 132.0,123.7 132.9,121.9 132.1,120.4 129.9,117.7 128.2,116.4 125.8,114.5 125.7,113.0 123.7,111.7 122.3,110.3 120.5,108.5 119.4,106.6 118.8,104.6 117.0,104.0 116.1,106.4 118.1,108.3 119.2,109.5 120.1,111.1 121.6,112.6 122.2,114.3 123.2,115.9 124.9,117.7 124.7,119.4 122.8,117.3 121.5,116.5 120.6,114.7 119.5,113.2 118.1,112.6 116.5,111.7 117.0,110.0 115.7,107.9 114.0,106.3 112.5,103.8 111.8,102.2 113.8,102.0 116.1,101.8 118.6,103.0 122.6,104.3 126.2,104.3 127.6,103.5 130.7,103.5 132.2,104.7 133.9,106.5 135.2,108.0 136.7,108.5 137.8,107.1 140.5,107.8 141.4,109.0 143.1,111.0 144.0,113.1 146.6,114.1 147.3,114.0ZM356.6,85.6 358.4,84.9 360.7,85.3 360.2,86.9 358.5,87.2 356.6,87.0 356.6,85.6ZM298.4,134.0 299.3,132.6 301.1,133.1 302.8,132.9 310.2,132.4 309.4,123.3 308.5,115.6 311.2,115.6 317.2,119.5 323.2,123.4 324.8,124.7 325.6,126.1 327.6,125.9 327.6,130.0 326.6,131.2 324.9,132.6 322.5,132.8 320.7,133.5 319.1,133.1 316.4,134.1 314.7,135.5 312.9,136.0 312.1,137.7 310.7,139.2 310.4,141.6 308.5,141.5 306.4,142.0 305.3,140.8 304.4,139.0 303.0,138.3 301.2,138.8 299.6,138.5 299.5,136.6 298.4,135.1 298.4,134.0ZM497.0,124.1 494.7,125.0 493.9,126.9 494.0,128.8 495.1,130.1 495.2,132.8 496.2,135.4 496.3,137.2 497.0,138.9 496.1,140.5 495.2,142.3 495.6,139.7 495.1,136.7 493.8,133.6 493.5,131.4 492.7,129.9 489.5,132.1 487.4,131.5 488.1,129.3 487.7,127.6 486.3,125.6 484.2,123.3 484.8,120.8 485.8,119.0 485.9,117.2 488.1,116.1 489.2,113.8 491.4,111.5 493.2,110.4 494.7,110.7 495.5,112.5 493.7,115.4 493.5,117.5 495.4,117.2 495.8,118.9 496.4,120.7 498.5,121.7 498.0,123.7 497.0,124.1ZM355.2,84.4 353.6,84.8 353.3,83.2 354.9,83.2 355.2,84.4ZM476.0,72.4 477.9,72.1 481.3,70.5 484.0,69.7 485.5,70.2 487.4,70.3 490.3,71.2 492.9,71.6 494.6,70.4 495.8,67.5 497.7,68.2 499.4,68.4 501.4,68.9 504.3,71.0 506.0,70.6 508.2,70.4 510.0,70.6 511.8,71.5 514.5,72.4 516.7,72.7 518.4,72.2 520.7,71.9 523.3,70.7 525.3,71.5 527.4,71.3 526.6,72.6 525.3,74.4 526.8,74.9 528.5,75.2 529.9,74.5 531.3,75.1 532.9,76.4 531.3,76.8 528.7,77.0 526.2,78.7 523.5,79.4 521.7,80.3 519.9,80.0 518.0,81.0 518.8,82.2 516.3,83.8 514.2,84.4 511.5,84.5 508.7,85.1 506.6,86.0 503.7,85.5 501.0,84.4 499.3,84.2 496.9,84.4 493.2,84.0 491.3,84.0 489.4,81.3 486.2,80.0 483.8,79.8 481.7,79.5 481.7,76.6 480.5,75.2 478.0,74.5 476.5,73.6 476.0,72.4ZM381.4,180.5 384.9,180.8 386.6,180.6 388.3,180.1 390.3,179.4 391.7,178.3 391.9,180.9 392.1,182.5 392.2,185.2 392.0,187.4 390.1,189.7 388.5,190.4 386.5,191.3 384.5,193.2 382.6,194.8 381.7,196.4 382.5,197.8 382.9,199.4 383.2,201.0 383.0,202.9 380.8,204.1 378.7,205.1 378.1,206.5 376.6,205.9 376.8,203.3 375.5,199.6 377.3,197.5 378.1,196.1 378.0,194.5 378.4,192.0 378.4,189.7 376.6,189.0 373.9,188.2 373.7,186.3 379.0,184.8 380.6,185.5 381.0,187.5 382.3,189.9 383.6,188.3 383.4,186.0 382.1,184.1 380.9,181.8 381.4,180.5ZM298.4,134.0 297.2,132.8 296.1,131.5 294.1,130.5 292.2,130.9 290.7,131.3 291.1,129.5 291.3,127.8 291.1,126.1 291.1,124.3 289.7,122.7 297.0,122.1 296.7,119.5 298.8,118.4 298.7,113.9 304.6,114.0 304.6,111.3 311.2,115.6 308.5,115.6 309.4,123.3 310.2,131.0 303.0,132.5 301.1,133.1 299.3,132.6 298.4,134.0ZM381.4,180.5 381.4,184.1 383.4,186.0 383.6,188.3 382.3,189.9 381.1,188.8 381.4,186.7 380.1,185.7 378.1,184.4 378.7,182.7 378.9,180.6 379.5,178.7 379.1,177.2 380.9,178.1 381.4,180.5ZM499.7,149.0 501.6,148.9 503.0,150.2 503.9,152.6 504.0,155.0 505.3,157.1 502.4,156.5 500.3,155.1 499.0,153.0 498.1,150.6 497.9,148.5 499.7,149.0ZM530.9,152.0 528.0,152.3 526.0,152.3 525.4,154.4 523.8,157.5 520.6,157.3 518.8,158.4 516.5,158.6 515.3,157.6 517.6,156.7 518.0,155.2 520.9,154.5 522.2,153.1 523.8,152.9 525.2,151.2 526.6,149.1 527.5,147.7 529.1,148.6 530.4,149.9 531.9,150.4 530.6,151.2 530.9,152.0ZM349.1,210.8 347.7,209.5 346.6,206.4 345.6,202.4 345.6,200.3 344.7,198.6 343.7,197.1 342.8,195.0 341.0,192.1 341.7,190.4 343.9,190.2 352.5,190.8 358.0,191.9 361.3,191.2 362.7,190.7 364.6,191.3 363.1,191.8 361.2,191.8 358.5,192.4 357.1,198.8 355.4,198.8 355.4,204.0 355.4,210.6 353.8,211.5 351.7,211.3 349.9,209.9 349.1,210.8ZM614.7,197.5 616.2,198.6 614.2,198.5 611.9,196.3 613.4,196.4 614.7,197.5ZM323.8,138.8 321.8,137.2 320.8,135.1 320.7,133.5 322.5,132.8 324.9,132.6 326.5,132.3 327.6,130.0 327.6,125.9 330.1,125.2 335.2,121.7 341.3,118.3 344.1,119.0 346.4,119.4 346.8,122.1 348.3,123.8 347.2,128.1 347.1,130.4 344.8,132.1 344.1,134.5 344.8,136.3 345.2,137.8 343.7,135.9 341.9,136.8 339.5,136.2 338.0,136.4 336.0,137.2 333.9,136.3 332.1,136.7 329.7,135.3 327.8,135.6 327.1,137.0 326.4,139.3 325.1,138.2 323.8,138.8ZM335.1,151.5 333.3,152.2 330.5,152.4 328.9,150.0 327.7,148.9 324.8,148.9 324.9,146.0 325.2,143.8 326.6,142.1 326.4,139.9 326.5,137.7 327.3,135.9 329.7,135.3 331.5,136.0 333.0,136.7 336.0,137.2 338.0,136.4 339.5,136.2 341.9,136.8 343.3,135.8 344.9,137.8 345.6,139.4 344.1,140.8 343.4,142.9 342.7,144.5 341.4,146.1 340.9,147.6 338.7,147.5 336.9,148.5 335.6,150.3 335.1,151.5ZM167.6,140.3 166.2,139.0 165.0,137.9 165.5,136.4 166.9,135.0 168.6,134.5 170.3,133.8 172.2,133.3 171.7,135.2 171.5,136.7 171.2,138.9 171.3,140.6 169.5,140.3 167.9,140.1 167.6,140.3ZM330.8,64.9 332.6,65.5 332.2,67.1 330.6,67.8 330.9,69.7 328.8,68.5 327.2,68.9 328.4,65.6 330.8,64.9ZM370.1,33.4 375.6,34.7 373.3,35.2 375.3,36.3 372.3,37.1 369.3,35.3 366.5,35.9 365.7,37.2 364.0,38.0 362.1,37.5 359.7,37.6 357.8,36.7 355.6,37.2 352.0,38.1 349.8,39.1 348.6,40.4 346.9,42.3 344.1,44.8 342.4,46.1 341.2,47.8 341.3,50.1 341.9,53.1 340.4,54.3 338.4,54.3 334.9,56.3 332.5,56.7 330.1,55.8 329.4,53.9 328.9,49.8 330.5,48.7 335.2,47.2 338.7,45.4 342.0,42.9 346.2,39.4 349.2,38.1 354.1,35.9 358.0,35.1 360.9,35.2 363.6,33.7 366.9,33.8 370.1,33.4ZM364.0,21.6 360.0,22.3 356.8,21.9 360.7,20.5 364.0,21.6ZM352.4,18.3 358.3,19.6 353.8,20.3 352.8,21.6 351.3,22.0 350.4,23.4 348.3,23.5 344.5,22.4 346.1,21.8 343.4,21.3 340.0,19.8 338.6,18.4 343.4,17.8 346.9,18.4 350.2,17.7 352.4,18.3ZM365.2,17.1 368.7,17.7 366.1,18.6 360.9,18.8 355.7,18.5 352.8,18.0 350.9,17.2 356.4,16.7 358.9,17.1 360.7,16.6 365.2,17.1ZM476.7,110.4 476.8,112.3 475.1,113.1 472.9,112.7 470.5,111.6 468.1,111.4 465.8,110.4 464.1,109.5 462.4,108.8 463.1,107.1 464.9,105.9 466.4,106.5 468.2,107.6 469.8,108.7 472.6,109.9 474.6,110.3 476.7,110.4ZM627.6,232.7 629.3,232.8 629.8,234.3 628.0,236.4 627.7,238.0 624.8,238.7 623.3,241.6 621.9,242.4 619.4,242.9 616.3,242.2 617.0,240.2 619.2,238.4 621.6,237.4 623.2,236.5 625.0,234.3 626.0,232.8 627.6,232.7ZM630.4,224.3 631.7,226.1 634.2,227.3 636.5,226.8 636.9,228.6 635.0,229.6 634.5,231.2 632.9,233.4 631.5,234.1 631.5,231.9 629.0,230.2 630.4,229.0 630.6,226.5 629.9,225.0 627.7,222.6 629.9,222.7 630.4,224.3ZM424.6,122.5 423.2,123.6 422.7,126.1 420.6,127.0 419.0,128.2 417.4,129.9 415.2,130.3 413.8,129.2 412.4,126.2 417.8,124.4 419.0,120.9 418.2,118.9 418.7,117.5 419.4,115.7 421.1,116.9 423.4,117.8 425.2,119.1 426.3,120.3 425.4,121.9 424.6,122.5ZM453.6,94.0 454.9,94.8 458.4,96.9 456.7,98.4 454.7,98.7 452.0,98.2 451.7,100.5 453.8,102.6 452.3,103.7 450.6,106.7 449.5,108.5 447.6,110.4 445.5,110.2 443.6,112.1 444.9,114.3 446.3,116.7 442.4,116.7 441.2,117.9 439.4,116.2 438.0,114.8 434.7,115.1 431.8,115.2 429.3,115.4 430.0,113.4 432.6,112.4 431.5,109.8 429.8,109.0 428.2,107.0 431.2,107.9 433.0,107.6 435.6,107.6 437.9,106.9 438.0,105.4 440.3,104.3 441.9,103.6 443.1,102.2 445.0,100.7 446.5,98.9 447.3,97.5 446.7,95.9 449.6,94.7 451.7,94.5 453.6,94.0ZM181.5,147.2 180.6,145.7 179.3,144.0 177.5,145.2 177.3,146.8 175.9,146.1 174.0,145.5 172.7,144.3 174.6,144.1 176.1,144.3 177.9,143.4 179.5,143.0 181.2,143.6 182.5,144.6 182.3,146.4 181.5,147.2ZM196.3,191.3 194.9,192.6 193.1,191.6 189.4,189.1 186.2,187.1 184.9,186.0 184.1,184.6 182.9,181.7 181.2,178.4 179.5,174.9 178.2,172.8 176.8,171.6 176.1,170.1 175.3,168.4 177.2,166.1 177.0,167.9 179.2,168.8 180.5,166.9 181.6,165.3 183.8,164.6 185.7,162.8 186.0,160.3 187.7,160.9 189.0,162.2 190.1,164.1 192.4,163.9 194.1,164.0 195.5,164.8 194.3,166.7 195.7,167.6 194.1,167.6 192.4,168.2 190.4,169.4 189.8,170.8 188.9,172.3 189.2,175.0 189.8,176.8 191.7,177.9 193.2,177.9 194.7,176.9 194.6,179.6 196.4,179.5 197.9,182.3 197.5,184.2 197.4,185.7 197.0,187.2 197.4,189.3 196.3,191.3ZM544.7,145.0 545.0,147.2 544.3,148.8 543.7,147.0 543.4,149.2 540.8,149.0 540.9,146.9 539.2,146.8 537.0,147.7 537.4,145.7 539.5,144.5 541.5,144.9 543.1,144.0 544.5,144.4 544.7,145.0ZM540.4,141.7 539.2,143.4 537.6,142.7 538.6,140.7 540.6,140.0 540.4,141.7ZM530.7,143.4 528.3,145.1 529.2,143.9 530.5,142.8 531.5,141.6 532.5,139.8 531.6,142.2 530.7,143.4ZM536.7,138.9 538.9,139.4 538.0,140.9 537.0,139.7 536.7,138.9ZM543.1,138.4 543.6,140.4 542.7,141.6 541.3,140.6 542.0,139.0 540.9,137.7 542.6,137.7 543.1,138.4ZM535.7,127.1 537.3,127.1 537.8,129.6 537.3,131.1 536.0,133.1 537.3,134.7 540.4,135.5 540.6,137.7 539.2,136.8 537.0,135.5 535.3,135.8 535.1,134.2 533.5,133.4 533.1,130.9 534.0,128.7 534.6,127.1 535.7,127.1ZM590.2,169.7 588.0,170.8 586.2,171.2 584.7,170.7 586.4,169.8 588.1,169.7 589.6,168.5 590.2,169.7ZM581.7,173.1 583.3,174.3 584.4,176.2 586.7,177.2 588.1,178.3 586.7,178.9 584.8,178.3 583.0,178.0 581.6,176.9 579.6,174.3 577.3,173.6 575.8,174.1 575.0,176.0 573.6,176.6 570.7,176.2 570.7,170.4 570.7,164.6 573.8,165.8 577.0,166.9 578.3,167.8 579.5,169.7 582.5,170.8 581.3,171.9 581.7,173.1ZM592.2,168.0 590.9,166.7 589.1,165.4 590.6,165.8 592.0,167.1 592.2,168.0ZM346.7,69.1 346.1,67.4 345.0,65.8 346.3,63.9 349.1,63.1 351.3,62.5 353.1,62.8 355.0,63.2 357.1,63.4 360.4,63.4 361.7,64.2 362.3,65.6 361.2,66.7 361.8,68.3 362.7,69.9 360.0,72.0 358.4,72.1 356.3,72.1 354.3,71.9 352.7,71.1 351.2,70.5 349.7,70.7 347.5,69.7 346.7,69.1ZM552.2,84.6 550.5,86.0 549.7,87.7 547.5,88.8 546.5,90.3 548.2,91.4 545.9,92.0 544.4,92.7 542.7,93.0 542.2,91.5 542.9,90.0 540.9,89.0 542.4,87.9 544.3,86.9 545.5,85.7 547.9,86.3 550.4,84.6 552.2,84.6ZM303.9,85.5 305.3,84.8 306.8,85.7 308.6,86.4 307.8,88.3 306.7,89.5 306.9,91.8 306.6,93.5 305.1,94.3 304.3,92.0 303.2,90.0 304.0,88.6 304.4,86.8 303.9,85.5ZM208.6,199.6 209.3,197.4 210.2,194.9 213.3,194.4 214.9,194.4 216.6,195.3 217.1,196.9 217.0,199.3 218.9,199.6 220.8,199.7 221.3,201.9 222.8,202.4 223.2,204.7 222.6,207.3 221.0,208.7 217.6,208.7 215.8,208.2 217.5,205.5 215.5,204.0 213.3,202.7 208.6,199.6ZM410.3,116.0 410.7,113.8 411.7,115.2 410.3,116.0ZM360.4,74.9 362.2,74.7 364.2,75.1 366.1,74.7 367.9,74.4 369.0,75.7 370.1,77.6 370.2,79.1 371.8,79.2 370.8,82.3 368.4,81.5 366.3,81.9 362.8,82.2 360.8,82.1 359.9,80.5 358.3,80.4 357.1,79.3 355.9,78.0 358.4,76.5 360.4,74.9ZM575.4,69.8 577.2,72.9 574.5,72.3 573.4,74.9 575.2,76.7 572.6,78.3 572.3,76.8 572.5,75.1 572.3,73.1 572.8,69.4 571.7,67.7 571.9,65.2 573.5,64.4 574.7,66.2 574.6,68.0 575.4,69.8ZM360.4,63.4 357.1,63.4 355.0,63.2 357.8,61.9 359.7,62.2 360.4,63.4ZM8.9,41.6 14.5,41.0 18.0,42.7 16.2,43.5 13.3,43.7 13.2,45.4 10.9,45.7 7.1,44.6 4.9,43.5 2.9,43.8 0.2,42.9 0.0,44.5 0.0,37.4 4.4,38.8 9.0,40.5 8.9,41.6ZM2.3,34.0 0.0,34.1 1.7,32.8 4.3,33.3 2.3,34.0ZM575.3,29.8 572.6,29.9 569.0,29.7 570.3,28.9 572.6,28.7 575.1,29.4 575.3,29.8ZM588.0,26.5 585.9,27.2 583.1,27.1 579.8,26.4 583.5,26.1 588.0,26.5ZM577.9,25.7 576.5,27.0 570.0,26.9 567.0,27.4 563.5,26.2 564.5,25.0 566.8,24.6 571.5,24.7 577.9,25.7ZM422.3,34.3 415.4,34.2 411.7,32.9 413.3,31.6 416.8,29.1 415.1,28.9 419.4,27.3 422.9,25.6 428.7,24.4 434.7,24.1 437.7,23.4 441.2,23.2 434.9,25.4 429.5,26.2 424.0,27.9 421.3,29.6 418.5,31.3 418.9,32.8 422.3,34.3ZM510.2,23.2 512.3,23.6 517.5,23.6 521.5,24.5 522.9,25.2 520.5,26.6 515.8,27.6 519.3,28.8 520.9,28.5 522.6,29.2 525.5,28.9 531.2,29.2 539.0,30.3 542.9,29.2 545.7,29.2 548.6,30.2 548.4,32.0 550.6,33.4 553.4,34.2 555.1,32.3 558.0,33.1 561.0,32.6 564.4,33.2 568.7,32.9 567.4,31.3 569.7,30.5 585.8,31.6 587.3,32.7 591.9,34.1 599.1,33.7 602.7,34.0 604.1,34.7 606.1,36.6 608.5,36.2 611.6,36.1 615.0,36.5 618.4,36.3 621.5,37.9 623.7,37.3 622.2,36.2 628.7,35.9 632.4,35.8 637.5,36.6 640.0,37.4 640.0,44.5 637.7,45.3 635.4,45.1 637.0,46.1 638.1,47.6 639.1,48.8 635.3,48.8 630.3,50.2 628.8,50.4 626.0,51.6 623.5,52.7 620.3,52.3 615.6,53.7 613.1,53.8 610.7,53.6 608.0,56.5 610.1,57.6 609.9,60.2 608.2,60.2 607.5,61.7 605.1,63.4 604.5,65.4 601.8,65.9 601.3,67.7 598.7,69.3 597.3,65.5 596.3,61.5 597.2,59.1 598.7,58.0 601.5,56.8 604.7,54.6 607.8,52.7 611.0,51.3 612.4,48.8 610.2,48.9 609.2,50.4 604.7,52.4 603.2,50.2 598.6,50.8 594.2,53.8 595.6,54.9 591.7,55.3 588.9,55.5 586.3,53.9 584.1,54.8 578.6,54.5 572.8,55.0 567.0,58.5 560.2,62.7 563.0,62.9 565.6,64.4 568.7,63.7 571.3,65.6 571.3,67.1 570.0,68.9 569.8,71.0 569.0,73.9 566.3,76.4 563.3,79.7 560.9,81.8 559.8,82.8 557.4,83.9 555.2,83.0 552.8,84.4 553.4,81.6 552.9,80.1 554.5,79.4 556.6,79.7 557.8,78.0 558.4,76.1 560.0,73.8 557.1,74.3 555.6,75.0 552.9,75.0 552.1,73.4 550.0,72.1 546.9,71.5 546.3,69.8 545.0,67.9 543.9,66.1 542.3,65.5 539.7,65.0 537.3,65.0 535.1,65.3 533.6,66.2 534.6,67.6 532.1,70.1 529.6,72.0 527.4,71.3 525.3,71.5 523.3,70.7 520.7,71.9 518.4,72.2 516.7,72.7 514.5,72.4 512.8,72.4 510.0,70.6 508.2,70.4 506.0,70.6 504.3,71.0 501.8,70.2 499.4,68.4 497.7,68.2 495.8,67.5 493.9,69.3 492.9,71.6 490.3,71.2 488.6,71.1 485.5,70.2 484.0,69.7 481.3,70.5 477.9,72.1 476.0,72.4 474.4,71.4 472.1,71.7 470.1,70.6 468.2,69.2 465.7,69.7 463.2,68.6 458.3,65.1 456.0,63.7 452.2,64.8 450.5,64.9 448.4,63.3 446.5,63.8 446.0,61.9 442.8,61.5 441.2,62.3 436.7,62.9 429.2,64.0 429.7,65.8 428.0,66.3 426.6,67.6 429.5,68.8 426.5,69.6 423.8,69.2 420.9,69.3 419.1,70.0 416.9,69.3 413.0,68.1 410.3,68.1 406.6,70.0 404.5,70.3 403.1,72.3 402.6,74.0 404.1,75.2 406.6,76.3 406.5,78.6 404.8,78.9 403.0,80.7 404.6,82.4 406.4,85.7 405.0,86.8 403.0,85.6 401.4,85.2 399.2,84.1 395.4,83.2 392.8,82.9 391.2,82.6 388.8,81.3 386.7,80.6 385.2,79.6 388.0,77.8 389.6,76.4 388.0,76.3 388.9,75.0 390.6,74.8 390.5,73.3 391.2,71.8 388.6,71.2 386.5,70.4 382.9,70.1 380.8,68.9 380.0,67.0 378.2,67.1 376.5,67.4 375.7,65.6 377.4,65.5 376.4,64.4 374.7,62.6 373.1,60.8 370.1,60.1 369.4,58.2 368.7,55.6 370.0,54.6 371.8,53.3 369.9,52.4 373.7,50.2 375.4,49.1 373.4,47.0 372.5,44.5 373.7,43.0 371.7,41.0 373.3,39.6 370.6,38.5 372.3,37.1 375.3,36.3 377.1,35.7 380.0,36.8 384.9,37.2 391.6,39.2 393.0,40.1 391.1,42.2 388.2,42.7 380.3,41.3 381.9,42.8 382.1,45.5 384.4,46.0 386.0,45.6 390.4,45.3 391.9,44.9 390.7,43.6 394.8,41.8 396.5,41.9 398.1,42.5 399.2,41.3 397.7,40.3 397.2,38.1 402.2,38.7 401.0,39.9 402.4,41.5 405.1,41.1 409.3,39.1 415.5,37.6 417.3,38.9 421.9,38.3 424.5,37.5 426.6,38.6 428.6,37.4 426.7,36.4 432.9,36.4 435.4,36.9 441.8,38.9 443.0,38.0 441.2,37.1 439.0,36.5 438.6,34.3 441.8,32.1 443.0,30.5 449.0,30.6 447.7,33.1 449.4,34.9 449.0,37.3 451.0,38.4 446.7,42.1 448.8,42.4 451.4,41.3 453.4,39.5 453.2,37.4 451.3,37.2 452.3,34.4 450.0,33.0 453.1,31.8 453.8,33.2 455.7,33.5 454.9,32.2 457.9,31.5 461.6,31.4 464.9,32.4 463.3,31.0 463.1,29.1 466.2,28.7 470.5,28.8 474.4,28.6 472.9,27.6 475.0,26.5 477.0,26.4 480.5,25.5 485.2,25.3 490.4,24.6 491.9,25.0 495.9,24.1 499.1,24.1 501.3,22.6 505.5,21.9 508.6,22.4 506.1,22.9 510.2,23.2ZM506.8,20.8 496.8,21.5 500.0,19.1 502.8,19.1 507.3,20.1 506.8,20.8ZM410.9,16.8 408.5,17.0 406.9,17.2 404.6,17.8 402.7,17.3 399.7,16.7 403.2,16.4 405.9,16.4 409.0,16.1 411.6,16.5 410.9,16.8ZM497.7,19.8 493.8,20.0 488.8,19.5 485.9,18.8 484.5,17.5 482.1,17.2 486.7,16.0 490.6,15.6 494.0,16.4 498.1,18.2 497.7,19.8ZM374.1,162.0 374.7,164.1 372.7,165.2 372.1,162.9 374.1,162.0ZM304.4,111.8 304.6,114.0 298.7,113.9 298.8,118.4 297.1,118.6 297.0,122.1 290.1,122.1 293.8,121.8 294.7,120.3 295.3,117.9 297.8,116.0 298.6,113.7 299.7,112.2 301.2,112.0 303.3,111.8 304.4,111.8ZM396.1,130.9 395.3,129.6 394.2,128.3 393.3,126.8 392.8,125.4 391.6,124.1 389.6,122.1 389.5,119.9 388.4,117.9 386.6,116.8 386.2,115.4 385.1,114.1 383.4,111.3 382.5,110.1 381.9,108.5 384.1,108.1 385.3,106.9 387.0,106.1 385.8,104.0 389.3,103.1 391.8,103.3 394.5,104.6 399.5,108.1 402.8,108.3 404.4,108.4 406.1,109.2 406.8,110.8 407.9,111.8 409.3,113.3 409.8,115.0 410.9,116.3 412.4,119.1 417.8,120.0 417.8,124.4 412.4,126.2 407.3,126.9 405.7,127.7 404.4,129.6 402.4,129.4 400.7,129.2 398.3,129.0 396.7,129.6 396.1,130.9ZM380.4,143.2 380.0,141.6 378.8,139.7 378.2,138.2 377.6,140.3 375.7,142.6 373.3,141.7 371.6,142.9 369.7,143.3 368.2,142.9 366.2,142.0 364.6,141.7 363.6,144.1 361.7,144.1 361.9,142.1 360.8,141.0 360.0,139.2 359.6,137.5 359.4,135.5 360.1,133.4 360.9,132.1 362.5,132.2 362.4,125.2 364.4,124.4 364.4,120.9 371.6,120.9 378.5,120.9 385.5,120.9 386.1,122.6 386.0,124.8 386.6,126.9 388.3,128.0 386.1,129.3 385.3,131.0 384.6,133.6 384.5,135.9 383.8,137.6 381.9,139.9 380.9,141.1 380.4,143.0 380.4,143.2ZM380.4,143.2 380.1,145.1 378.6,146.2 380.6,147.2 381.7,148.3 382.8,150.2 381.5,151.4 380.5,152.4 378.1,153.3 375.5,153.3 373.3,152.6 371.0,152.1 368.7,150.7 367.1,149.4 365.9,147.6 364.7,146.7 363.7,145.4 364.1,142.6 365.9,141.5 367.1,143.0 369.5,142.9 371.5,143.3 372.7,142.1 374.8,142.7 376.6,141.3 377.4,139.2 379.0,138.3 379.0,140.9 380.2,142.3 380.4,143.2ZM290.3,135.8 289.6,134.4 290.3,132.2 291.3,130.7 293.1,130.5 294.9,131.0 297.2,132.8 298.4,134.0 298.8,136.1 299.5,137.9 297.8,138.1 295.6,137.6 292.4,137.5 290.4,138.0 291.7,136.7 293.1,136.0 294.6,136.4 293.2,135.3 290.3,135.8ZM299.7,147.9 297.9,147.1 296.7,145.5 297.4,143.4 298.8,142.1 300.7,142.8 301.3,144.5 300.2,146.9 299.7,147.9ZM163.9,136.2 162.1,136.4 160.3,136.0 160.7,134.5 162.6,135.1 163.9,136.2ZM407.0,143.2 405.0,145.8 397.7,143.7 396.3,142.2 396.0,140.6 397.6,140.7 399.3,141.4 401.0,141.0 402.9,140.8 404.5,140.2 406.0,139.8 407.0,142.3 407.0,143.2ZM408.4,139.4 410.2,138.6 410.7,140.1 410.4,141.7 409.9,143.6 409.0,145.6 407.9,147.9 406.4,150.5 404.9,152.5 402.8,154.9 401.0,156.4 398.3,158.1 396.7,159.5 394.7,161.6 393.9,163.0 392.9,161.5 392.9,155.0 394.4,153.0 396.0,152.4 397.6,151.2 399.9,151.1 405.0,145.8 406.2,144.3 407.0,142.3 407.0,140.5 408.4,139.4ZM357.1,79.3 358.3,80.4 359.9,80.5 360.0,82.4 359.9,84.3 358.4,84.9 357.6,83.4 356.0,83.9 354.6,82.9 354.0,81.0 354.5,79.6 353.5,78.4 355.9,78.0 357.1,79.3ZM218.4,149.4 220.5,149.7 222.2,149.3 224.1,149.8 223.1,151.3 224.0,153.6 223.5,155.1 222.0,155.5 220.5,155.5 218.4,155.1 216.8,152.8 218.1,151.0 218.4,149.4ZM353.5,72.0 355.2,72.5 357.1,72.3 360.1,72.7 358.9,74.1 357.0,73.6 355.1,74.3 353.4,74.5 351.7,75.1 350.2,74.4 351.2,73.2 352.7,72.3 353.5,72.0ZM344.5,77.3 346.9,77.1 348.5,77.0 347.9,78.5 345.9,78.9 344.4,79.1 344.5,77.3ZM359.4,43.2 357.7,44.4 355.2,46.9 351.7,48.4 350.4,50.9 351.7,52.2 353.4,53.2 351.8,55.2 349.9,55.6 349.2,58.6 348.2,60.3 346.1,60.1 345.1,61.5 343.0,61.6 342.4,59.9 341.0,57.9 339.6,55.4 341.9,53.1 342.5,51.0 341.2,47.8 342.4,46.1 344.1,46.1 346.9,42.3 348.6,40.4 349.8,39.1 351.5,39.1 355.3,38.4 356.7,37.1 359.1,38.0 361.8,39.2 361.9,42.0 359.4,43.2ZM377.0,207.5 375.6,208.5 374.5,206.9 375.7,205.6 376.9,206.7 377.0,207.5ZM389.0,100.7 385.5,102.6 383.5,101.9 384.1,99.9 384.8,98.5 383.8,97.0 385.2,95.5 387.9,94.4 390.3,94.7 392.3,94.1 395.3,93.8 393.4,95.4 392.9,98.8 389.0,100.7ZM345.8,137.1 344.8,135.1 344.8,132.1 347.1,130.4 347.2,128.1 347.9,124.5 347.5,122.6 346.4,119.4 348.2,118.4 355.3,121.8 362.4,125.2 362.5,132.2 360.9,132.1 360.1,133.4 360.0,134.9 359.2,137.0 360.0,139.2 358.6,141.2 357.3,143.2 355.7,144.0 353.9,143.9 352.7,145.3 349.7,146.7 347.2,146.8 346.9,145.1 344.8,143.0 346.5,142.2 346.5,140.6 346.5,138.3 345.8,137.1ZM323.3,149.1 321.5,148.8 320.9,146.8 321.3,145.2 320.7,143.2 319.9,141.0 321.6,140.4 322.5,142.5 322.9,147.9 323.3,149.1ZM502.4,138.3 500.8,137.5 499.3,137.6 498.0,136.2 497.8,138.1 496.9,140.7 496.3,142.3 497.6,143.6 498.3,145.3 498.6,146.8 500.7,148.0 501.0,149.7 498.2,148.2 496.9,146.9 495.1,145.1 495.2,142.3 496.1,140.5 497.0,138.9 496.3,137.2 496.2,135.4 495.0,134.0 495.8,131.2 494.0,128.8 493.1,127.2 494.7,125.0 497.0,124.1 498.8,124.3 500.1,125.4 499.6,127.3 499.7,128.9 501.5,127.8 503.1,128.1 504.8,127.6 506.2,129.0 506.3,130.8 507.7,132.3 507.6,133.8 505.4,134.4 503.1,134.7 502.0,136.2 502.4,138.3ZM446.2,88.5 443.7,88.7 445.4,89.6 447.6,90.2 451.0,89.9 451.4,91.5 453.1,91.8 453.3,93.5 451.5,93.5 449.1,94.1 447.7,94.7 447.2,92.6 445.9,91.6 444.9,92.9 443.0,94.0 441.1,94.2 441.6,92.2 439.9,90.4 441.8,89.7 443.3,87.6 445.6,87.2 446.2,88.5ZM428.8,96.6 428.7,95.1 425.3,93.5 421.9,92.4 419.9,92.6 417.4,93.5 415.9,93.9 415.8,90.8 414.4,90.2 413.7,88.8 414.1,87.3 415.7,87.8 417.3,87.2 416.0,86.1 414.1,85.6 416.1,84.8 418.6,86.6 421.5,86.5 422.7,85.0 424.2,84.0 426.6,84.9 427.5,86.7 429.4,86.6 430.9,88.8 432.9,90.0 435.9,91.7 438.3,92.5 436.9,93.0 435.1,94.0 433.7,96.0 432.0,97.1 428.8,96.6ZM542.2,175.8 543.9,175.0 545.7,174.7 543.9,176.2 542.4,176.7 542.2,175.8ZM336.9,106.1 336.1,102.9 335.0,101.8 333.5,100.7 334.5,98.4 334.9,96.9 334.6,95.2 336.9,93.6 338.1,94.7 339.6,94.1 338.8,96.1 339.2,98.1 338.4,99.9 339.7,100.8 340.3,102.5 338.9,103.5 337.9,105.0 336.9,106.1ZM385.6,86.5 388.2,87.2 390.2,86.9 391.8,87.1 393.9,86.2 395.8,86.1 397.5,86.9 398.9,88.9 399.0,91.9 399.6,93.9 396.1,93.5 393.3,94.1 390.3,94.7 387.9,94.4 385.9,94.9 384.7,95.9 383.2,95.0 381.7,94.6 380.5,95.6 377.8,95.8 376.4,94.9 374.4,94.8 372.8,95.7 371.1,94.8 369.1,94.8 368.1,93.1 366.8,92.1 367.7,90.7 368.5,88.1 371.2,88.1 372.0,86.7 375.4,87.0 377.5,85.8 379.6,85.3 382.5,85.3 385.6,86.5ZM368.3,87.7 366.9,88.6 367.3,86.1 369.8,85.3 371.5,86.6 369.1,87.1 368.3,87.7ZM536.5,116.6 535.4,119.5 534.7,120.9 533.7,119.4 534.6,116.4 536.0,115.0 536.5,116.6ZM380.3,161.7 387.0,165.5 389.7,168.3 388.9,170.5 390.1,172.2 389.7,173.7 390.3,176.2 391.0,178.0 390.3,179.4 388.3,180.1 386.6,180.6 384.9,180.8 382.8,180.3 380.9,178.1 380.0,176.7 378.2,176.4 376.1,175.6 374.6,174.8 373.7,172.6 372.3,170.6 372.2,168.0 373.5,167.3 374.7,166.0 374.2,164.3 374.1,162.0 376.7,161.8 380.3,161.7ZM376.7,161.8 374.7,161.8 373.0,162.6 372.6,161.0 373.1,158.9 374.2,157.2 375.4,156.1 374.8,153.8 376.7,153.7 379.4,153.3 381.3,153.7 382.3,156.6 380.8,159.1 380.3,161.7 376.7,161.8ZM376.5,67.4 378.2,67.1 380.0,67.0 381.1,68.0 382.3,69.0 385.1,70.7 387.6,71.3 391.2,71.8 390.5,73.3 390.6,74.8 388.9,75.0 388.0,76.3 385.4,77.0 383.7,77.1 382.2,77.7 383.1,79.3 384.9,79.2 382.6,80.1 380.2,81.1 377.7,79.4 379.7,78.5 376.4,77.6 374.7,77.2 372.6,79.5 371.0,79.5 371.4,77.8 373.4,77.5 372.3,75.8 371.0,74.5 368.9,73.8 367.3,74.3 364.8,74.9 362.2,74.7 360.4,74.9 359.6,73.2 361.6,70.6 361.8,68.3 363.6,67.8 366.8,67.9 368.8,68.3 370.9,68.6 373.6,68.6 375.0,67.5 376.5,67.4ZM217.6,213.7 220.5,214.9 223.0,216.0 224.4,217.0 225.4,218.2 225.1,220.0 222.3,222.1 220.1,222.0 218.4,221.2 216.1,220.3 216.7,218.7 216.6,217.0 217.1,215.1 217.6,213.7ZM43.5,126.1 42.6,124.8 44.3,124.7 43.5,126.1ZM151.4,72.2 152.3,73.5 155.4,73.9 157.1,74.4 160.7,74.6 162.9,74.1 164.6,74.8 166.3,75.5 167.7,76.1 169.3,77.1 170.9,78.0 173.2,79.4 173.6,81.0 174.0,82.5 172.6,84.6 173.4,85.9 175.5,85.0 177.3,84.7 179.7,83.8 181.8,82.4 183.4,82.4 186.1,80.3 189.6,80.0 192.9,80.0 194.4,79.2 195.6,77.0 196.9,75.6 198.7,75.8 199.5,78.8 200.6,79.8 199.1,81.2 197.2,81.8 195.3,82.3 194.1,83.8 194.7,85.7 192.2,86.5 190.4,86.7 189.0,87.2 191.6,86.9 189.6,87.8 188.0,88.0 186.8,90.8 186.0,92.4 185.0,93.8 184.5,91.9 184.4,94.3 185.4,96.8 184.2,98.1 182.4,98.6 181.2,99.7 179.4,100.5 177.2,102.2 175.4,104.1 175.4,106.6 176.0,108.1 176.8,110.2 177.7,112.2 177.5,114.1 176.6,115.4 175.4,114.4 173.8,112.5 173.0,111.1 173.1,109.2 171.2,106.8 168.7,107.3 166.4,106.0 164.4,106.2 162.8,106.0 160.7,106.4 161.4,107.9 159.7,108.2 157.1,107.2 155.6,107.5 153.2,107.2 151.7,107.6 150.0,108.9 148.3,109.7 146.9,111.3 147.0,113.4 145.4,113.7 143.5,112.3 142.0,110.0 140.5,107.8 137.8,107.1 136.7,108.5 135.2,108.0 133.9,106.5 132.2,104.7 130.7,103.5 127.6,103.5 126.2,104.3 122.6,104.3 118.6,103.0 115.9,102.2 113.8,102.0 111.8,102.2 110.3,100.2 108.3,99.4 106.0,98.8 103.6,95.7 102.1,93.2 100.0,90.8 98.8,88.3 99.2,86.9 99.2,85.3 99.3,82.3 99.5,80.7 99.7,79.1 99.4,76.7 98.9,75.2 101.1,74.6 102.1,76.3 102.2,74.3 101.6,72.9 106.7,72.9 111.9,72.9 113.7,72.9 119.1,72.9 124.4,72.9 129.7,72.9 135.0,72.9 141.1,72.9 147.1,72.9 150.8,72.9 151.4,72.2ZM48.0,58.5 46.2,59.1 45.0,57.8 46.6,57.2 48.8,57.1 48.0,58.5ZM14.7,46.6 16.9,46.8 18.3,47.2 20.1,47.5 18.6,48.0 16.6,47.3 15.0,47.4 14.7,46.6ZM44.3,33.5 45.6,34.3 49.4,34.1 52.0,34.8 53.8,34.6 57.6,35.2 61.0,35.3 64.7,35.3 67.4,35.8 69.4,36.1 69.3,42.7 69.3,52.8 71.1,52.8 72.8,53.3 75.6,55.3 77.4,54.3 79.2,53.7 81.3,55.4 82.9,56.2 84.0,57.4 85.9,59.5 88.9,60.6 87.9,62.6 85.4,61.3 84.9,59.8 82.6,58.3 81.6,56.7 79.9,56.6 77.1,56.5 75.0,56.0 71.3,54.2 69.6,53.8 66.5,53.2 64.1,53.3 60.6,52.5 58.5,51.8 56.5,52.1 53.8,53.9 52.3,54.5 50.3,54.8 50.8,52.0 52.7,51.5 50.0,52.0 48.7,53.2 46.2,54.5 47.5,55.4 45.8,56.6 43.9,57.4 42.1,57.9 38.9,59.6 36.3,61.2 33.4,61.6 31.6,62.2 30.1,62.8 27.0,63.3 28.7,62.2 30.5,61.6 32.3,60.6 34.6,60.4 37.9,58.6 39.6,57.7 40.8,55.3 38.8,55.8 37.2,56.1 35.6,55.9 33.1,55.7 31.9,54.6 31.1,53.4 28.8,53.7 27.3,52.9 26.0,51.4 24.7,50.7 26.8,48.7 28.9,47.6 31.5,47.0 34.2,46.6 32.9,45.5 31.2,45.2 29.3,45.2 26.7,45.4 24.1,45.0 21.1,43.3 23.6,42.5 27.6,41.6 28.8,42.5 32.6,42.5 31.1,41.4 28.9,40.7 27.7,39.8 26.0,39.0 23.5,38.5 27.7,37.5 29.9,36.7 32.2,35.0 33.9,34.8 37.3,34.0 38.9,34.1 41.6,33.1 44.3,33.5ZM438.3,93.6 435.9,91.7 434.1,90.9 430.9,88.8 430.0,87.0 427.5,86.7 426.6,84.9 424.2,84.0 422.7,85.0 421.2,85.6 419.5,86.6 419.4,80.0 424.0,79.0 427.1,80.4 428.5,81.1 430.2,82.7 432.3,82.4 435.4,82.3 437.5,83.6 437.4,85.3 438.6,86.8 440.9,86.9 442.8,86.4 445.1,85.2 446.7,85.0 445.2,86.2 447.8,86.4 449.9,87.3 447.6,88.6 445.5,88.5 443.3,87.6 441.8,89.7 439.9,90.4 441.6,92.2 440.6,94.0 438.3,93.6ZM193.2,139.1 192.7,140.5 191.9,142.5 192.5,143.9 193.7,142.5 193.1,140.5 195.3,139.8 197.5,139.7 198.7,140.6 200.4,141.3 202.3,141.1 204.6,142.1 207.9,141.0 210.0,140.9 208.5,141.5 210.5,142.4 211.9,143.3 213.1,144.7 212.4,146.2 212.4,147.8 211.3,148.9 212.0,150.8 209.6,152.6 207.8,153.3 205.1,152.6 205.5,154.4 207.2,155.7 205.9,157.3 203.8,158.1 202.1,158.7 200.6,156.0 199.4,155.0 200.3,153.7 199.4,152.0 200.0,150.1 198.6,149.1 196.6,149.2 195.4,147.6 192.1,147.6 191.4,145.8 190.6,143.8 190.4,141.4 191.6,140.3 193.2,139.1ZM512.1,121.7 509.7,123.2 508.2,124.9 509.2,128.0 510.9,130.3 512.5,131.4 513.6,132.8 514.4,136.1 514.1,139.3 512.7,140.4 510.6,141.6 509.2,143.1 506.9,144.7 506.8,142.4 505.5,141.4 507.0,140.6 508.9,140.5 511.1,138.1 511.3,135.9 511.2,133.0 509.4,130.5 508.3,128.9 506.8,126.8 504.7,125.8 506.4,124.6 505.7,123.1 503.5,123.1 502.7,121.5 501.6,120.1 504.0,119.6 505.7,119.4 507.3,118.5 509.7,119.5 510.3,121.2 512.1,121.7ZM414.4,130.4 412.8,131.7 411.0,133.0 408.1,133.9 406.5,135.1 404.2,135.8 401.6,136.3 400.0,137.4 397.3,137.5 396.9,135.5 396.3,133.7 395.9,132.1 396.8,130.4 397.1,128.7 400.4,129.0 402.4,129.4 404.4,129.6 405.7,127.7 407.3,126.9 412.4,126.2 413.8,129.2 414.4,130.4ZM376.0,212.0 374.9,213.2 373.4,215.4 371.4,217.2 370.2,218.3 368.8,219.1 367.0,219.8 364.8,220.1 361.9,220.1 360.1,220.2 358.3,220.9 356.8,221.2 354.9,221.9 353.5,221.2 352.4,219.2 352.4,217.7 351.2,214.6 350.3,213.1 349.1,210.8 350.6,210.4 352.8,211.6 355.4,210.6 355.4,204.0 356.9,206.0 357.1,207.7 359.3,206.7 360.6,205.3 362.2,205.1 364.5,205.7 365.8,204.8 367.1,203.8 368.2,201.9 369.8,200.6 372.3,199.3 373.9,199.6 375.5,199.6 376.3,202.1 376.4,205.3 375.0,206.3 375.6,208.5 377.0,207.5 377.9,208.8 377.3,211.1 376.0,212.0ZM371.5,211.5 369.9,211.3 368.0,213.1 369.3,214.5 371.3,213.5 372.1,212.0 371.5,211.5ZM378.2,176.4 379.5,178.7 378.9,180.6 379.2,182.1 378.1,184.4 373.7,186.3 372.5,187.8 371.2,189.1 369.1,190.7 368.1,191.9 364.9,191.5 362.7,190.7 361.3,191.2 360.1,190.0 358.9,188.6 359.0,182.9 362.7,183.0 362.5,180.8 363.1,179.5 365.2,180.1 367.2,181.2 368.7,181.6 370.7,182.6 372.8,183.6 372.7,181.7 370.9,181.3 370.7,179.2 371.0,177.1 371.1,175.2 373.9,174.6 375.4,175.3 377.2,175.9 378.2,176.4ZM375.5,199.6 373.9,199.6 372.3,199.3 369.8,198.2 369.3,196.4 366.5,194.3 365.6,193.0 364.9,191.5 366.9,191.7 369.1,190.7 370.6,189.3 372.5,187.8 373.9,188.2 376.2,188.6 378.4,189.7 378.4,192.0 378.0,194.5 378.1,196.1 377.3,197.5 375.5,199.6Z"/><g>${mk}</g></svg></div></div>`;
+}
+function barsHTML(arr,type,word,clickable=true){
+  const N=arr.length, W=Math.max(360,N*80), H=240, padT=40, padB=44;
+  const vals=arr.map(a=>a.c), mx=Math.max(0,...vals), mn=Math.min(0,...vals), range=(mx-mn)||1;
+  const plot=H-padT-padB, y0=padT+(mx/range)*plot, bw=Math.min(46,(W/N)*0.4);
+  let g='';
+  arr.forEach((a,i)=>{
+    const cx=(i+0.5)*W/N, up=a.c>=0, col=up?'#e2504e':'#4b7fd6';
+    const bh=Math.max(1,Math.abs(a.c)/range*plot), by=up?(y0-bh):y0;
+    const vy=up?(by-7):(y0-7);                // 값 라벨: 항상 0선 위 → x라벨과 겹치지 않음
+    g+=`<g class="${clickable?'hit':''}"${clickable?` onclick="pick('${type}','${a.n}',this)"`:''}>
+      <rect x="${(cx-W/N/2).toFixed(1)}" y="0" width="${(W/N).toFixed(1)}" height="${H}" fill="transparent"/>
+      <rect class="col" x="${(cx-bw/2).toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${col}"/>
+      <text class="vl" x="${cx.toFixed(1)}" y="${vy.toFixed(1)}" text-anchor="middle" fill="${col}">${up?'+':''}${a.c.toFixed(1)}%</text>
+      <text class="xl" x="${cx.toFixed(1)}" y="${(H-padB+22).toFixed(1)}" text-anchor="middle">${a.n}</text>
+    </g>`;
+  });
+  g+=`<line x1="0" y1="${y0.toFixed(1)}" x2="${W}" y2="${y0.toFixed(1)}" stroke="#c7cede" stroke-width="1"/>`;
+  return `<div class="sub" style="margin-bottom:4px;">${clickable?`${word} 클릭하면 해당 ETF만 필터링됩니다.`:'분류별 등락률'} (x: 분류명 · y: 등락률 %)</div>
+    <div class="stage"><svg class="vbar" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet">${g}</svg></div>`;
+}
+
+/* ================= 3. LIST / SERIES ================= */
+function pick(type,key,elm){
+  cur={type,key};
+  document.querySelectorAll('#clsContent .mk,#clsContent .hit').forEach(e=>e.classList.remove('on'));
+  if(elm) elm.classList.add('on');
+  renderList(); openList();
+}
+function openList(){ document.getElementById('listReveal').classList.add('open'); }
+function clearList(){ cur={type:null,key:null};
+  document.querySelectorAll('#clsContent .on').forEach(e=>e.classList.remove('on'));
+  document.getElementById('listReveal').classList.remove('open'); }
+['f-country','f-mult','f-tax','f-mgr','f-date'].forEach(id=>document.getElementById(id).addEventListener('change',renderList));
+
+const LIST_PAGE=10;
+let listOffset=0, listTotal=0;      // 서버 페이징(offset/total)
+const levLabel=t=>({x2:'레버리지','-1':'인버스','-2':'인버스2X'})[t] || t;
+
+function v(id){return document.getElementById(id).value;}
+
+// 대시보드 ETF TOP5 와 동일 디자인 (번호 + 종목명(+추적배수) + 운용사 / 종가 + 대비(등락률%))
+function etfRowHtml(x, i){
+  const chg=parseFloat(x.등락률)||0, up=chg>=0;
+  const price=Number(x.종가).toLocaleString();
+  const diff=Math.abs(Number(x.대비)).toLocaleString();
+  const cls=up?'up-c':'down-c';
+  const lev=(x.추적배수 && x.추적배수!=='x1')?`<span class="lev">${levLabel(x.추적배수)}</span>`:'';
+  return `<div class="listrow" data-name="${x.종목명}" onclick="location.href='etf_detail.html?name='+encodeURIComponent(this.dataset.name)">
+    <div class="l"><div class="rk${i===0?' top':''}">${i+1}</div>
+      <div><div class="t">${x.종목명}${lev}</div><div class="s">${x.운용사}</div></div></div>
+    <div class="r"><div class="p ${cls}">${price}</div>
+      <div class="c ${cls}">${up?'▲':'▼'}${diff} (${up?'+':''}${chg.toFixed(2)}%)</div></div>
+  </div>`;
+}
+
+// 분류 클릭(cur) + 자산군탭(selAsset) + 드롭다운 필터 → 쿼리스트링
+function etfQuery(){
+  const p=new URLSearchParams();
+  if(selAsset) p.set('asset', selAsset);
+  if(cur.key){ p.set('cls_type', cur.type); p.set('cls_key', cur.key); }
+  const c=v('f-country'); if(c) p.set('country', c);
+  const l=v('f-mult');    if(l) p.set('leverage', l);
+  const t=v('f-tax');     if(t) p.set('tax', t);
+  const m=v('f-mgr');     if(m) p.set('mgr', m);
+  const d=v('f-date');    if(d) p.set('date', d);
+  p.set('offset', listOffset); p.set('limit', LIST_PAGE);
+  return p.toString();
+}
+async function renderList(){        // 필터/분류/탭 변경 → 처음부터
+  listOffset=0;
+  document.getElementById('listBody').innerHTML='';
+  await loadMoreRows(true);
+}
+async function loadMoreRows(first){ // 더보기 → 다음 페이지 append
+  const body=document.getElementById('listBody'), moreBtn=document.getElementById('listMoreBtn');
+  try{
+    const res=await fetch('/api/etfs?'+etfQuery());
+    if(!res.ok) throw 0;
+    const data=await res.json();
+    listTotal=data.total;
+    if(first && !data.items.length){ body.innerHTML='<div class="empty">조건에 맞는 ETF가 없습니다.</div>'; moreBtn.style.display='none'; return; }
+    body.insertAdjacentHTML('beforeend', data.items.map((x,j)=>etfRowHtml(x, listOffset+j)).join(''));
+    listOffset+=data.items.length;
+    moreBtn.style.display = listOffset<listTotal ? '' : 'none';
+  }catch(e){
+    if(first){ body.innerHTML='<div class="empty">목록을 불러오지 못했습니다.</div>'; moreBtn.style.display='none'; }
+  }
+}
+
+/* ================= INIT ================= */
+loadFilters();                       // ETF 목록 필터 dropdown 채우기
+loadStockData().then(selectAsset);   // API 로드 후 렌더 (실패해도 폴백으로 렌더)
+</script>
+</body>
+</html>

@@ -216,3 +216,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# TrendeX project-specific
+*.pem
+kis_token.json
+/token/
+CLAUDE.md
