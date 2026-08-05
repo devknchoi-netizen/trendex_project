@@ -1,0 +1,323 @@
+<title>TrendX — 개발환경 & 서비스 플로우</title>
+<style>
+  :root{
+    --bg:#f6f7fb; --surface:#ffffff; --surface-2:#eef1f7; --border:#e2e6f0;
+    --ink:#1a1e29; --ink-soft:#3b4252; --muted:#657085;
+    --accent:#5a63ff; --accent-soft:#eceeffe6;
+    --web:#6a54dd; --api:#0f9384; --db:#bd7d1f; --ext:#cf4f6c; --user:#5b6474;
+    --web-bg:#efeafb; --api-bg:#e2f4f1; --db-bg:#f6ecda; --ext-bg:#f9e6ec; --user-bg:#eceef4;
+    --shadow:0 1px 2px rgba(20,25,50,.04),0 12px 30px rgba(20,25,50,.06);
+    --font-sans:'Apple SD Gothic Neo','Pretendard','Malgun Gothic',-apple-system,BlinkMacSystemFont,'Segoe UI',system-ui,sans-serif;
+    --font-mono:'SF Mono','JetBrains Mono','Cascadia Code',ui-monospace,Menlo,Consolas,monospace;
+  }
+  @media (prefers-color-scheme:dark){
+    :root{
+      --bg:#0d0f16; --surface:#151925; --surface-2:#1c2130; --border:#2a3142;
+      --ink:#e9ecf5; --ink-soft:#c3cad9; --muted:#8b95aa;
+      --accent:#828aff; --accent-soft:#20233d;
+      --web:#a596ff; --api:#31d6c0; --db:#e3ac52; --ext:#f284a0; --user:#9aa4ba;
+      --web-bg:#211d38; --api-bg:#123330; --db-bg:#312712; --ext-bg:#341a24; --user-bg:#1c2130;
+      --shadow:0 1px 2px rgba(0,0,0,.3),0 14px 34px rgba(0,0,0,.36);
+    }
+  }
+  :root[data-theme="light"]{
+    --bg:#f6f7fb; --surface:#ffffff; --surface-2:#eef1f7; --border:#e2e6f0;
+    --ink:#1a1e29; --ink-soft:#3b4252; --muted:#657085;
+    --accent:#5a63ff; --accent-soft:#eceeffe6;
+    --web:#6a54dd; --api:#0f9384; --db:#bd7d1f; --ext:#cf4f6c; --user:#5b6474;
+    --web-bg:#efeafb; --api-bg:#e2f4f1; --db-bg:#f6ecda; --ext-bg:#f9e6ec; --user-bg:#eceef4;
+    --shadow:0 1px 2px rgba(20,25,50,.04),0 12px 30px rgba(20,25,50,.06);
+  }
+  :root[data-theme="dark"]{
+    --bg:#0d0f16; --surface:#151925; --surface-2:#1c2130; --border:#2a3142;
+    --ink:#e9ecf5; --ink-soft:#c3cad9; --muted:#8b95aa;
+    --accent:#828aff; --accent-soft:#20233d;
+    --web:#a596ff; --api:#31d6c0; --db:#e3ac52; --ext:#f284a0; --user:#9aa4ba;
+    --web-bg:#211d38; --api-bg:#123330; --db-bg:#312712; --ext-bg:#341a24; --user-bg:#1c2130;
+    --shadow:0 1px 2px rgba(0,0,0,.3),0 14px 34px rgba(0,0,0,.36);
+  }
+
+  *{box-sizing:border-box;}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:var(--font-sans);line-height:1.6;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1000px;margin:0 auto;padding:clamp(28px,5vw,64px) clamp(18px,4vw,40px) 72px;}
+
+  code,.mono{font-family:var(--font-mono);font-size:.86em;}
+  .mono{font-variant-numeric:tabular-nums;}
+
+  /* masthead */
+  .eyebrow{font-family:var(--font-mono);font-size:12px;letter-spacing:.14em;text-transform:uppercase;
+    color:var(--accent);font-weight:600;margin:0 0 14px;}
+  h1{font-size:clamp(28px,5vw,44px);line-height:1.1;letter-spacing:-.02em;margin:0 0 14px;
+    font-weight:800;text-wrap:balance;}
+  .lede{font-size:clamp(16px,2.2vw,19px);color:var(--ink-soft);max-width:60ch;margin:0 0 22px;}
+  .tags{display:flex;flex-wrap:wrap;gap:8px;}
+  .tag{font-family:var(--font-mono);font-size:12px;padding:5px 11px;border-radius:999px;
+    background:var(--surface);border:1px solid var(--border);color:var(--muted);}
+
+  hr.rule{border:none;border-top:1px solid var(--border);margin:52px 0;}
+
+  section{scroll-margin-top:24px;}
+  h2{font-size:clamp(21px,3vw,27px);letter-spacing:-.01em;margin:0 0 6px;font-weight:800;}
+  .sec-eyebrow{font-family:var(--font-mono);font-size:12px;letter-spacing:.12em;text-transform:uppercase;
+    color:var(--muted);font-weight:600;margin:0 0 4px;}
+  .sec-sub{color:var(--muted);margin:0 0 26px;font-size:15px;}
+
+  h3{font-size:15px;font-weight:700;letter-spacing:.01em;margin:34px 0 14px;color:var(--ink-soft);
+    display:flex;align-items:center;gap:9px;}
+  h3::before{content:"";width:7px;height:7px;border-radius:2px;background:var(--accent);flex:none;}
+
+  /* tier cards */
+  .tiers{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:14px;margin-top:8px;}
+  .tier{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:16px 17px;
+    box-shadow:var(--shadow);display:flex;flex-direction:column;gap:9px;position:relative;overflow:hidden;}
+  .tier::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--tc);}
+  .tier__top{display:flex;align-items:center;gap:9px;}
+  .tier__dot{width:9px;height:9px;border-radius:50%;background:var(--tc);flex:none;}
+  .tier__name{font-weight:800;font-size:15px;}
+  .tier__port{margin-left:auto;font-family:var(--font-mono);font-size:12px;color:var(--tc);
+    background:var(--tc-bg);padding:2px 8px;border-radius:6px;font-variant-numeric:tabular-nums;}
+  .tier__tech{font-family:var(--font-mono);font-size:12.5px;color:var(--muted);}
+  .tier__role{margin:0;font-size:13.5px;color:var(--ink-soft);line-height:1.5;}
+  .tier--web{--tc:var(--web);--tc-bg:var(--web-bg);}
+  .tier--api{--tc:var(--api);--tc-bg:var(--api-bg);}
+  .tier--db{--tc:var(--db);--tc-bg:var(--db-bg);}
+  .tier--ext{--tc:var(--ext);--tc-bg:var(--ext-bg);border-style:dashed;}
+
+  /* info grid */
+  .cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:8px;}
+  .panel{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:17px 18px;box-shadow:var(--shadow);}
+  .panel h4{margin:0 0 10px;font-size:13px;font-weight:700;color:var(--ink);}
+  .panel ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:9px;}
+  .panel li{font-size:13.5px;color:var(--ink-soft);padding-left:16px;position:relative;line-height:1.5;}
+  .panel li::before{content:"";position:absolute;left:0;top:9px;width:5px;height:5px;border-radius:1px;background:var(--accent);}
+  .panel li b{color:var(--ink);font-weight:700;}
+
+  /* ports table */
+  .tbl-wrap{overflow-x:auto;margin-top:8px;border:1px solid var(--border);border-radius:14px;background:var(--surface);box-shadow:var(--shadow);}
+  table{width:100%;border-collapse:collapse;font-size:13.5px;min-width:440px;}
+  th,td{text-align:left;padding:12px 16px;border-bottom:1px solid var(--border);}
+  thead th{font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;}
+  tbody tr:last-child td{border-bottom:none;}
+  td.port{font-family:var(--font-mono);font-variant-numeric:tabular-nums;color:var(--accent);font-weight:600;white-space:nowrap;}
+  td .u{color:var(--ink);font-weight:600;}
+
+  /* code block */
+  pre.cmd{margin:16px 0 0;background:var(--surface);border:1px solid var(--border);border-radius:14px;
+    padding:16px 18px;overflow-x:auto;box-shadow:var(--shadow);font-family:var(--font-mono);font-size:13px;line-height:1.85;color:var(--ink-soft);}
+  pre.cmd .c{color:var(--muted);}
+  pre.cmd .p{color:var(--accent);}
+
+  /* flow */
+  .flow{list-style:none;margin:10px 0 0;padding:0;counter-reset:step;}
+  .flow__step{display:grid;grid-template-columns:34px 1fr;gap:16px;position:relative;padding-bottom:20px;}
+  .flow__step::before{content:"";position:absolute;left:16px;top:34px;bottom:-2px;width:2px;background:var(--border);}
+  .flow__step:last-child{padding-bottom:0;}
+  .flow__step:last-child::before{display:none;}
+  .flow__num{width:34px;height:34px;border-radius:10px;background:var(--surface);border:1px solid var(--border);
+    display:flex;align-items:center;justify-content:center;font-family:var(--font-mono);font-weight:700;
+    font-size:14px;color:var(--accent);z-index:1;box-shadow:var(--shadow);}
+  .flow__body{padding-top:3px;}
+  .hop{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-bottom:6px;}
+  .chip{font-family:var(--font-mono);font-size:12px;font-weight:600;padding:3px 9px;border-radius:7px;white-space:nowrap;}
+  .chip--user{color:var(--user);background:var(--user-bg);}
+  .chip--web{color:var(--web);background:var(--web-bg);}
+  .chip--api{color:var(--api);background:var(--api-bg);}
+  .chip--db{color:var(--db);background:var(--db-bg);}
+  .chip--ext{color:var(--ext);background:var(--ext-bg);}
+  .arr{color:var(--muted);font-size:12px;}
+  .flow__body p{margin:0;font-size:14px;color:var(--ink-soft);}
+  .flow__body p code{background:var(--surface-2);padding:1px 6px;border-radius:5px;color:var(--ink);}
+
+  /* pipeline chain */
+  .chain{display:flex;flex-wrap:wrap;align-items:stretch;gap:10px;margin-top:8px;}
+  .chain__node{flex:1 1 150px;background:var(--surface);border:1px solid var(--border);border-radius:12px;
+    padding:13px 15px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:4px;min-width:0;}
+  .chain__k{font-family:var(--font-mono);font-size:11.5px;color:var(--accent);font-weight:600;}
+  .chain__v{font-size:13px;color:var(--ink-soft);line-height:1.45;}
+  .chain__v b{color:var(--ink);}
+
+  .note{margin-top:38px;padding:16px 18px;border-radius:12px;background:var(--accent-soft);
+    border:1px solid var(--border);font-size:13.5px;color:var(--ink-soft);}
+  .note b{color:var(--ink);}
+
+  footer{margin-top:56px;padding-top:22px;border-top:1px solid var(--border);
+    font-family:var(--font-mono);font-size:12px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 16px;}
+</style>
+
+<div class="wrap">
+
+  <header>
+    <p class="eyebrow">TrendX · 3-Tier ETF Platform</p>
+    <h1>개발환경 &amp; 서비스 플로우</h1>
+    <p class="lede">ETF 데이터를 가공·적재해 시각화하는 대시보드. <b>Web · WAS · DB</b>를 Docker로 묶어 로컬에서 한 번에 띄우고, 요청은 nginx → FastAPI → MySQL 순으로 흐른다.</p>
+    <div class="tags">
+      <span class="tag">Docker Compose</span>
+      <span class="tag">nginx</span>
+      <span class="tag">FastAPI · uvicorn</span>
+      <span class="tag">MySQL 8.0</span>
+      <span class="tag">SQLAlchemy · pandas</span>
+    </div>
+  </header>
+
+  <hr class="rule">
+
+  <!-- ============ 개발환경 ============ -->
+  <section id="env">
+    <p class="sec-eyebrow">Part 1</p>
+    <h2>개발환경</h2>
+    <p class="sec-sub">컨테이너 3개 + 데이터 적재 스크립트로 구성. 계정은 코드에 고정돼 있어 <code>.env</code> 없이 바로 실행된다.</p>
+
+    <h3>구성 — 컨테이너 3개 + 외부 API</h3>
+    <div class="tiers">
+      <article class="tier tier--web">
+        <div class="tier__top"><span class="tier__dot"></span><span class="tier__name">Web</span><span class="tier__port">:8080</span></div>
+        <div class="tier__tech">nginx : alpine</div>
+        <p class="tier__role">정적 화면(<code>front/*.html</code>) 서빙 + <code>/api</code> 프록시</p>
+      </article>
+      <article class="tier tier--api">
+        <div class="tier__top"><span class="tier__dot"></span><span class="tier__name">WAS</span><span class="tier__port">:8000</span></div>
+        <div class="tier__tech">FastAPI · uvicorn · py3.12</div>
+        <p class="tier__role">DB 조회·집계 API, KIS 시세 중개. <code>--reload</code></p>
+      </article>
+      <article class="tier tier--db">
+        <div class="tier__top"><span class="tier__dot"></span><span class="tier__name">DB</span><span class="tier__port">:3306</span></div>
+        <div class="tier__tech">MySQL 8.0 · utf8mb4</div>
+        <p class="tier__role"><code>etf</code> 테이블(날짜별 스냅샷). <code>mysqldata</code> 볼륨 보존</p>
+      </article>
+      <article class="tier tier--ext">
+        <div class="tier__top"><span class="tier__dot"></span><span class="tier__name">외부</span><span class="tier__port">KIS</span></div>
+        <div class="tier__tech">한국투자증권 OpenAPI</div>
+        <p class="tier__role">국내 지수 시세 (토큰 메모리 캐시)</p>
+      </article>
+    </div>
+
+    <h3>로컬 도구 &amp; 개발 편의</h3>
+    <div class="cols">
+      <div class="panel">
+        <h4>필요 도구</h4>
+        <ul>
+          <li><b>Docker Desktop</b> — db·api·web 3계층 기동</li>
+          <li><b>Python 3.12</b> — 호스트에서 데이터 적재(<code>db/load_etf.py</code>)</li>
+          <li><b>DBeaver</b> — <span class="mono">127.0.0.1:3306</span> · admin/devpass</li>
+          <li><b>브라우저</b> — 화면 확인(강력 새로고침 <span class="mono">⌘⇧R</span>)</li>
+        </ul>
+      </div>
+      <div class="panel">
+        <h4>빠른 반복(iteration)</h4>
+        <ul>
+          <li><b>코드 볼륨 마운트</b> — <code>./api</code>·<code>./front</code> 수정 시 재빌드 불필요</li>
+          <li><b>uvicorn --reload</b> — 파이썬 수정 자동 반영 → 새로고침만</li>
+          <li><b>계정 코드 고정</b> — <code>.env</code> 없이 <code>compose up</code> 가능</li>
+          <li><b>볼륨 보존</b> — 컨테이너 지워도 DB 데이터 유지</li>
+        </ul>
+      </div>
+    </div>
+
+    <h3>접속 포트</h3>
+    <div class="tbl-wrap">
+      <table>
+        <thead><tr><th>포트</th><th>대상</th><th>용도</th></tr></thead>
+        <tbody>
+          <tr><td class="port">localhost:8080</td><td><span class="u">Web / 대시보드</span></td><td>화면. nginx가 서빙 + <code>/api</code> 프록시</td></tr>
+          <tr><td class="port">localhost:8000/docs</td><td><span class="u">WAS / API 문서</span></td><td>FastAPI Swagger — 엔드포인트 직접 테스트</td></tr>
+          <tr><td class="port">127.0.0.1:3306</td><td><span class="u">DB / MySQL</span></td><td>DBeaver 등으로 직접 조회</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3>실행 순서</h3>
+    <pre class="cmd"><span class="c"># 1) 인프라 기동 (db + api + web)</span>
+docker compose up -d <span class="p">--build</span>
+docker compose ps            <span class="c"># 3개 running · db healthy 확인</span>
+
+<span class="c"># 2) 데이터 적재 (DB에 없는 날짜만 자동)</span>
+pip install -r requirements.txt
+python db/load_etf.py
+
+<span class="c"># 3) 접속 → http://localhost:8080</span></pre>
+  </section>
+
+  <hr class="rule">
+
+  <!-- ============ 서비스 플로우 ============ -->
+  <section id="flow">
+    <p class="sec-eyebrow">Part 2</p>
+    <h2>서비스 플로우</h2>
+    <p class="sec-sub">브라우저는 nginx에만 말을 걸고, 나머지는 컨테이너 안에서 이름으로 통신한다. 비밀키·연결은 전부 WAS가 중개한다.</p>
+
+    <h3>런타임 요청 흐름 — 화면이 데이터를 받는 과정</h3>
+    <ol class="flow">
+      <li class="flow__step">
+        <div class="flow__num">1</div>
+        <div class="flow__body">
+          <div class="hop"><span class="chip chip--user">브라우저</span><span class="arr">▸</span><span class="chip chip--web">nginx :8080</span></div>
+          <p><code>GET /</code> → nginx가 <code>root</code>에서 <code>etf_dashboard.html</code> 서빙</p>
+        </div>
+      </li>
+      <li class="flow__step">
+        <div class="flow__num">2</div>
+        <div class="flow__body">
+          <div class="hop"><span class="chip chip--user">JS</span><span class="arr">▸</span><span class="chip chip--web">nginx :8080</span></div>
+          <p>화면 스크립트가 <code>fetch('/api/ipo')</code> — 상대경로라 페이지를 준 8080으로 되돌아감</p>
+        </div>
+      </li>
+      <li class="flow__step">
+        <div class="flow__num">3</div>
+        <div class="flow__body">
+          <div class="hop"><span class="chip chip--web">nginx</span><span class="arr">▸</span><span class="chip chip--api">FastAPI :8000</span></div>
+          <p><code>location /api/</code> 규칙 → <code>proxy_pass http://api:8000</code> (컨테이너 이름으로 전달)</p>
+        </div>
+      </li>
+      <li class="flow__step">
+        <div class="flow__num">4</div>
+        <div class="flow__body">
+          <div class="hop"><span class="chip chip--api">FastAPI</span><span class="arr">▸</span><span class="chip chip--db">MySQL :3306</span></div>
+          <p>SQLAlchemy로 <code>etf</code> 조회 — 보통 <code>MAX(등록일)</code> 최신 스냅샷 기준 집계</p>
+        </div>
+      </li>
+      <li class="flow__step">
+        <div class="flow__num">5</div>
+        <div class="flow__body">
+          <div class="hop"><span class="chip chip--api">FastAPI</span><span class="arr">▸</span><span class="chip chip--ext">KIS OpenAPI</span><span class="arr" style="opacity:.5">지수만</span></div>
+          <p>지수 시세는 외부 KIS 호출 — 토큰은 메모리 캐시(23h 자동 재발급)로 재사용</p>
+        </div>
+      </li>
+      <li class="flow__step">
+        <div class="flow__num">6</div>
+        <div class="flow__body">
+          <div class="hop"><span class="chip chip--api">JSON</span><span class="arr">▸</span><span class="chip chip--web">nginx</span><span class="arr">▸</span><span class="chip chip--user">브라우저</span></div>
+          <p>응답이 역순으로 돌아오고, JS가 종목코드로 매칭해 DOM·차트 렌더</p>
+        </div>
+      </li>
+    </ol>
+
+    <h3>데이터 파이프라인 흐름 — CSV가 DB가 되는 과정</h3>
+    <div class="chain">
+      <div class="chain__node"><span class="chain__k">data/&lt;날짜&gt;/</span><span class="chain__v">원본 CSV<br><b>basic · sise · 상품검색</b> (euc-kr)</span></div>
+      <div class="chain__node"><span class="chain__k">transform.build_etf</span><span class="chain__v">병합 · <b>분류체계 분리</b>(대/중/소) · 추적배수 코드화 · 등록일 부여</span></div>
+      <div class="chain__node"><span class="chain__k">load_etf.main</span><span class="chain__v"><b>등록일에 없는 날짜만</b> 증분 <code>to_sql(append)</code></span></div>
+      <div class="chain__node"><span class="chain__k">MySQL · etf</span><span class="chain__v">날짜별 스냅샷 <b>누적</b> → API 조회 대상</span></div>
+    </div>
+
+    <h3>구체 예 — 탐색(explorer)에서 목록 한 건</h3>
+    <div class="chain">
+      <div class="chain__node"><span class="chain__k">① 사용자 조작</span><span class="chain__v">자산군 <b>주식</b> · 지도에서 <b>미국</b> 클릭 · 운용사 드롭다운 선택</span></div>
+      <div class="chain__node"><span class="chain__k">② 요청 조립</span><span class="chain__v"><code>/api/etfs?asset=주식&amp;cls_key=미국&amp;mgr=…</code></span></div>
+      <div class="chain__node"><span class="chain__k">③ WAS 처리</span><span class="chain__v">조건을 <b>AND</b>로 조합 → 등락률순 · <code>LIMIT/OFFSET</code></span></div>
+      <div class="chain__node"><span class="chain__k">④ 렌더 · 이동</span><span class="chain__v">TOP5 디자인 목록 → 행 클릭 → <code>etf_detail</code></span></div>
+    </div>
+
+    <div class="note">
+      <b>핵심 원칙 —</b> 프론트는 상대경로 <code>/api/*</code>만 부르고, nginx가 WAS로 넘긴다. 브라우저는 KIS·DB에 직접 붙지 않으며(비밀키·연결수·CORS 문제), <b>WAS가 유일한 중개자</b>다. 컨테이너끼리는 <span class="mono">db</span>·<span class="mono">api</span> 같은 이름으로 통신한다.
+    </div>
+  </section>
+
+  <footer>
+    <span>TrendX</span><span>·</span><span>browser → nginx → FastAPI → MySQL / KIS</span><span>·</span><span>data → transform → load → DB</span>
+  </footer>
+
+</div>
