@@ -385,7 +385,16 @@ const INDEX={
   '중국상해종합':     {price:3088.42,   chg:0.62},
 };
 const fmtIdx=v=>v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-// 장중 시계열(임시 생성) — price/chg 기반 결정적 난수
+// 장중 시계열 — 국내 지수(KOSPI/KOSDAQ)는 KIS 실제 분봉(/api/v1/index/series), 그 외는 임시 생성(price/chg 기반 결정적 난수)
+const REAL_SERIES={};
+async function loadIndexSeries(name){
+  try{
+    const res = await fetch(`/api/v1/index/series?code=${name}`);
+    if(!res.ok) return;
+    const d = await res.json();
+    if(d.points && d.points.length) REAL_SERIES[name]=d.points;
+  }catch(e){ console.warn('분봉 조회 실패', name, e); }
+}
 function seeded(seed){let s=seed%2147483647; if(s<=0)s+=2147483646; return ()=>(s=s*16807%2147483647)/2147483647;}
 function genSeries(price,chg){
   const rnd=seeded(Math.round(Math.abs(price)*100)+Math.round(chg*137)+7);
@@ -395,23 +404,27 @@ function genSeries(price,chg){
 }
 function renderIndexChart(name){
   const d=INDEX[name], hasStat=(name==='KOSPI'||name==='KOSDAQ');
-  const W=340, H=hasStat?130:186, ser=genSeries(d.price,d.chg);
+  const real=REAL_SERIES[name];
+  const ser = real ? real.map(p=>p.price) : genSeries(d.price,d.chg);
+  const times = real ? real.map(p=>p.time) : null;
+  const W=340, H=hasStat?130:186;
   const lo=Math.min(...ser), hi=Math.max(...ser), sp=(hi-lo)||Math.abs(hi)*0.01||1;
   const min=lo-sp*0.2, max=hi+sp*0.2, L=34,R=8,T=14,B=18;
   const px=i=>L+i/(ser.length-1)*(W-L-R), py=v=>T+(1-(v-min)/(max-min))*(H-T-B);
-  const prev=d.price/(1+d.chg/100), up=d.chg>=0, col=up?'#e2504e':'#4b7fd6';
+  const prev=real ? ser[0] : d.price/(1+d.chg/100), up=d.chg>=0, col=up?'#e2504e':'#4b7fd6';
   const poly=ser.map((v,i)=>`${px(i).toFixed(1)},${py(v).toFixed(1)}`).join(' ');
   const fy=v=>v.toLocaleString('en-US',{maximumFractionDigits:v>=1000?0:2});
+  const n=ser.length;
+  const labelIdx=[0, Math.round((n-1)*0.36), Math.round((n-1)*0.63), n-1];
+  const labelText = i => times ? times[i] : ['09:00','11:00','13:00','15:00'][labelIdx.indexOf(i)];
+  const labels = labelIdx.map(i=>`<text x="${(px(i)-(i===0?4:i===n-1?24:0)).toFixed(0)}" y="${H-2}">${labelText(i)}</text>`).join('');
   document.getElementById('idxChart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H-10}">
     <line x1="${L}" y1="${py(prev).toFixed(1)}" x2="${W-R}" y2="${py(prev).toFixed(1)}" stroke="#cdd6e8" stroke-dasharray="3 3"/>
     <text x="2" y="${T+4}" font-size="9" fill="#9aa2b5">${fy(max)}</text>
     <text x="2" y="${(T+(H-T-B)/2+3).toFixed(0)}" font-size="9" fill="#9aa2b5">${fy((min+max)/2)}</text>
     <text x="2" y="${(H-B+2).toFixed(0)}" font-size="9" fill="#9aa2b5">${fy(min)}</text>
     <polyline fill="none" stroke="${col}" stroke-width="2" points="${poly}"/>
-    <g font-size="9" fill="#9aa2b5">
-      <text x="${L-4}" y="${H-2}">09:00</text><text x="${(W*0.36).toFixed(0)}" y="${H-2}">11:00</text>
-      <text x="${(W*0.63).toFixed(0)}" y="${H-2}">13:00</text><text x="${W-28}" y="${H-2}">15:00</text>
-    </g></svg>`;
+    <g font-size="9" fill="#9aa2b5">${labels}</g></svg>`;
 }
 function selectIndex(name){
   const d=INDEX[name]; if(!d) return;
@@ -461,7 +474,10 @@ async function loadIndex(name){
   }catch(e){ console.warn('지수 조회 실패', name, e); }
 }
 (async function refreshAllIndexes(){
-  await Promise.all(Object.keys(INDEX_API_CODE).map(loadIndex));
+  await Promise.all([
+    ...Object.keys(INDEX_API_CODE).map(loadIndex),
+    loadIndexSeries('KOSPI'), loadIndexSeries('KOSDAQ'),   // 실제 분봉 — 국내만 지원
+  ]);
   renderIndexList();
   selectIndex(document.querySelector('.idxname').textContent || 'KOSPI');
 })();

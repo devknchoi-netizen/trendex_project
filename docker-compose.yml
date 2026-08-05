@@ -66,7 +66,8 @@ services:
     environment:
       AWS_REGION: ap-southeast-1
     volumes:
-      - ${HOME}/.aws:/root/.aws:ro   # 로컬 aws configure 자격증명 재사용(운영은 IRSA/Secret으로 대체)
+      - ${HOME}/.aws:/root/.aws:ro   # 로컬 aws configure 자격증명 재사용. 국내 지수 분봉 히스토리는
+                                      # DynamoDB(trendex-index-history)에 저장 — 이 자격증명으로 접근
     ports:
       - "8000:8000"                  # http://localhost:8000/docs 직접 접근용
 

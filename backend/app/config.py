@@ -13,6 +13,10 @@ class Settings(BaseSettings):
     aws_region: str = "ap-southeast-1"
     bedrock_model_id: str = "anthropic.claude-3-5-sonnet-20240620-v1:0"
 
+    # DynamoDB (국내 지수 분봉 히스토리 — was 전용, 김태원님 RDS와 무관)
+    dynamodb_region: str = "ap-northeast-2"
+    dynamodb_table: str = "trendex-index-history"
+
     # 캐시 TTL(초) — 데이터가 하루 1회 수준으로만 바뀌므로 짧게 재호출하지 않는다
     price_cache_ttl: int = 3600
     summary_cache_ttl: int = 3600
