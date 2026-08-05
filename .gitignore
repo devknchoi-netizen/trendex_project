@@ -219,5 +219,5 @@ __marimo__/
 
 # TrendeX project-specific
 *.pem
-*.csv
-data/
+kis_token.json
+/token/
