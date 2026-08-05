@@ -84,7 +84,7 @@
   .listhead{display:grid;grid-template-columns:2.6fr 1fr 1.3fr;gap:8px;padding:10px 12px;
     border-bottom:2px solid #e6e9f1;font-size:12px;color:#6b7183;font-weight:700;margin-top:12px;}
   .listhead .r{text-align:right;}
-  #conListBody{height:360px;overflow-y:auto;}
+  #conListBody{margin-top:16px;}
   .morebtn{display:block;width:100%;margin-top:10px;padding:11px;border:1px solid var(--line);
     background:#fff;border-radius:10px;font-weight:700;font-size:13px;color:#5c6274;cursor:pointer;transition:.15s;}
   .morebtn:hover{background:#f4f6fb;}
@@ -108,12 +108,40 @@
   .pielegend .w{margin-left:auto;font-weight:800;}
   .cap{font-size:12px;color:var(--muted);font-weight:700;margin:2px 4px 6px;align-self:flex-start;}
 
+  /* hero 2단(종목 | 기초지수) + 가운데 구분선 */
+  .herogrid{display:grid;grid-template-columns:1fr 1fr;gap:0;}
+  .hcol{padding-right:30px;}
+  .hcol.hdiv{border-left:1px solid rgba(255,255,255,.18);padding-left:30px;padding-right:0;}
+  .lev{display:inline-block;background:#eef0ff;color:var(--accent);font-size:12px;font-weight:800;
+    padding:3px 9px;border-radius:6px;margin-left:8px;vertical-align:middle;}
+
+  /* 업종 2칸 */
+  .info .cell.span2{grid-column:span 2;}
+
+  /* 구성종목 리스트 (ETF 랭킹 TOP5와 동일 디자인) */
+  #conSort{border:1px solid #dde1ec;border-radius:9px;padding:8px 12px;font-size:13px;font-weight:700;
+    color:#5c6274;background:#fff;cursor:pointer;font-family:inherit;}
+  .listrow{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);}
+  .listrow:last-child{border-bottom:none;}
+  .listrow .l{display:flex;align-items:center;gap:12px;}
+  .listrow .l .t{font-size:14px;font-weight:800;}
+  .listrow .l .s{font-size:11px;color:var(--muted);margin-top:3px;}
+  .listrow .r{text-align:right;}
+  .listrow .r .p{font-size:15px;font-weight:800;}
+  .listrow .r .c{font-size:12px;font-weight:700;}
+  .rk{width:22px;height:22px;border-radius:7px;background:#eef0f6;color:#5c6274;font-size:12px;font-weight:800;
+    display:flex;align-items:center;justify-content:center;flex:none;}
+  .rk.top{background:#2b3040;color:#fff;}
+
   @media(max-width:760px){
     body{padding:16px 12px 40px;}
     .card{padding:16px 15px;border-radius:16px;}
     .info{grid-template-columns:repeat(2,1fr);}
     .hero .nm{font-size:22px;} .hero .px{font-size:26px;}
     .conflex{flex-direction:column;}
+    .herogrid{grid-template-columns:1fr;gap:14px;}
+    .hcol{padding-right:0;}
+    .hcol.hdiv{border-left:none;border-top:1px solid rgba(255,255,255,.18);padding-left:0;padding-top:14px;}
   }
 </style>
 </head>
@@ -121,10 +149,17 @@
 <div class="wrap">
   <a class="back" href="etf_explorer.html">← ETF 목록으로</a>
 
-  <div class="hero">
-    <div class="nm" id="etfName">ETF</div>
-    <div class="tick" id="etfTick"></div>
-    <div class="pxrow"><span class="px" id="etfPx"></span><span class="ch" id="etfCh"></span></div>
+  <div class="hero herogrid">
+    <div class="hcol">
+      <div class="nm"><span id="etfName">ETF</span><span id="etfLev"></span></div>
+      <div class="tick" id="etfTick"></div>
+      <div class="pxrow"><span class="px" id="etfPx"></span><span class="ch" id="etfCh"></span></div>
+    </div>
+    <div class="hcol hdiv">
+      <div class="nm" id="baseName">기초지수</div>
+      <div class="tick">기초자산 지수</div>
+      <div class="pxrow"><span class="px" id="basePx"></span><span class="ch" id="baseCh"></span></div>
+    </div>
   </div>
 
   <!-- 1. 차트 -->
@@ -136,7 +171,6 @@
           <button>일</button><button class="active">주</button><button>월</button><button>년</button>
         </div>
       </div>
-      <div class="ct-right"><span>보조지표</span><span>그리기</span><span>공시</span><span class="lin">Linear ▾</span></div>
     </div>
 
     <div class="infobar" id="infobar"></div>
@@ -164,21 +198,14 @@
   <div class="card">
     <div class="row between wrapf" style="gap:8px;">
       <h2>구성 종목</h2>
-      <div class="tabs" id="conTabs">
-        <button class="tab active" data-t="list" onclick="setCon('list',this)">종목 리스트</button>
-        <button class="tab" data-t="chart" onclick="setCon('chart',this)">차트</button>
-      </div>
+      <select id="conSort" onchange="renderConList()">
+        <option value="c">등락률순</option>
+        <option value="w">투자비중순</option>
+      </select>
     </div>
 
-    <div id="con-list">
-      <div class="listhead"><div>종목명</div><div class="r">비중</div><div class="r">현재가 / 전일대비</div></div>
-      <div id="conListBody"></div>
-      <button id="conMoreBtn" class="morebtn" onclick="conLoadMore()" style="display:none">더보기</button>
-    </div>
-
-    <div id="con-chart" style="display:none;">
-      <div id="conChartArea"></div>
-    </div>
+    <div id="conListBody"></div>
+    <button id="conMoreBtn" class="morebtn" onclick="conLoadMore()" style="display:none">더보기</button>
   </div>
 </div>
 
@@ -229,11 +256,30 @@ const MA5=ma(5),MA20=ma(20),MA60=ma(60),MA120=ma(120);
 const lastMA=arr=>{for(let i=arr.length-1;i>=0;i--)if(arr[i]!=null)return arr[i];return 0;};
 
 /* ---------- hero ---------- */
+// 추적배수 배지 (ETF 랭킹과 동일 디자인) — 1배(x1)면 표시 안 함
+function levBadge(n){ if(n.includes('인버스2X')||n.includes('2X 인버스'))return '인버스2X';
+  if(n.includes('인버스'))return '인버스'; if(n.includes('레버리지'))return '레버리지'; return ''; }
+function levMult(n){ if(n.includes('인버스2X'))return -2; if(n.includes('인버스'))return -1;
+  if(n.includes('레버리지'))return 2; return 1; }
+
 document.getElementById('etfName').textContent=NAME;
-document.getElementById('etfTick').textContent=mgrFor(NAME)+' · '+levFor(NAME);
+const _lb=levBadge(NAME);
+document.getElementById('etfLev').innerHTML=_lb?`<span class="lev">${_lb}</span>`:'';
+document.getElementById('etfTick').textContent=mgrFor(NAME);
 document.getElementById('etfPx').textContent=won(cur);
 const chEl=document.getElementById('etfCh'); chEl.className='ch '+(up?'up-c':'down-c');
 chEl.textContent=`${up?'▲':'▼'} ${won(Math.abs(cur-prevClose))} (${up?'+':''}${CHG.toFixed(2)}%)`;
+
+// 기초자산 지수 (오른쪽 컬럼) — 지수명/지수/대비/등락률
+(function(){
+  const idxName=(NAME.replace(/KODEX|TIGER|KBSTAR|KB|RISE|SOL|ACE|신한|한투|선물|단일종목|인버스2X|인버스|레버리지|2X/g,'').trim()||'대표')+' 지수';
+  const baseChg=+(CHG/levMult(NAME)).toFixed(2);          // 기초지수 등락률 (배수 역산)
+  const baseVal=1000+(NAME.length*67)%2500, basePrev=baseVal/(1+baseChg/100), bUp=baseChg>=0;
+  document.getElementById('baseName').textContent=idxName;
+  document.getElementById('basePx').textContent=f2(baseVal);
+  const bEl=document.getElementById('baseCh'); bEl.className='ch '+(bUp?'up-c':'down-c');
+  bEl.textContent=`${bUp?'▲':'▼'} ${f2(Math.abs(baseVal-basePrev))} (${bUp?'+':''}${baseChg.toFixed(2)}%)`;
+})();
 
 /* ---------- infobar & MA legend ---------- */
 (function(){
@@ -349,19 +395,22 @@ renderSub('flow');
 
 /* ---------- 기본정보 ---------- */
 (function(){
-  const cap=Math.round(cur*(2000+(NAME.length*53)%8000)), shares=Math.round(cap/cur*1000);
-  const holdings=NAME.includes('레버리지')||NAME.includes('인버스')?12:30+(NAME.length*3)%70;
-  const fee=NAME.includes('레버리지')||NAME.includes('인버스')?'0.640%':(0.05+((NAME.length*7)%40)/100).toFixed(3)+'%';
-  const tax=NAME.includes('인버스')?'비과세(매매차익)':'배당소득세(15.4%)';
-  const d=cd[N-1];
+  const isLevInv=NAME.includes('레버리지')||NAME.includes('인버스');
+  const nav=cur*0.998;
+  const tax=NAME.includes('인버스')?'비과세(매매·평가)':'배당소득세(15.4%)';
+  const volat=isLevInv?'매우높음':['보통','높음','낮음'][NAME.length%3];
+  const fee=isLevInv?'0.640%':(0.05+((NAME.length*7)%40)/100).toFixed(3)+'%';
+  const terr=(0.01+((NAME.length*3)%25)/100).toFixed(2)+'%';                 // 추적오차
+  const disp=(((rand()-0.5)*0.8)).toFixed(2)+'%';                           // 괴리율
+  const country=['한국','미국','중국','일본','유럽'][NAME.length%5];
+  const sector=['반도체','2차전지','자동차','AI','게임','제약','은행','증권','보험','음식료'][NAME.length%10];
   const items=[
-    ['운용사',mgrFor(NAME)],['상장일','2022.09.14'],['기초지수',(NAME.replace(/KODEX|TIGER|KBSTAR|KB|RISE|SOL|ACE|신한|한투/g,'').trim()||'대표')+' 지수'],
-    ['시가총액',won(cap/100)+' 억원'],['순자산(AUM)',won(cap/100*0.98)+' 억원'],['상장주식수',won(shares*1000)+' 주'],
-    ['구성종목수',holdings+' 종목'],['레버리지',levFor(NAME)],['총보수',fee],
-    ['과세유형',tax],['당일 시가',won(d.o)],['당일 고가',won(d.h)],
-    ['당일 저가',won(d.l)],['52주 최고',won(cur*1.42)],['52주 최저',won(cur*0.71)],
+    ['순자산가치(NAV)',f2(nav)],['과세유형',tax],['변동성',volat],
+    ['총보수',fee],['추적오차',terr],['괴리율',disp],
+    ['국가',country],['업종',sector],   // 업종은 2칸 차지
   ];
-  document.getElementById('infoGrid').innerHTML=items.map(([k,v])=>`<div class="cell"><div class="k">${k}</div><div class="val">${v}</div></div>`).join('');
+  document.getElementById('infoGrid').innerHTML=items.map(([k,v])=>
+    `<div class="cell${k==='업종'?' span2':''}"><div class="k">${k}</div><div class="val">${v}</div></div>`).join('');
 })();
 
 /* ---------- 구성종목 ---------- */
@@ -373,59 +422,34 @@ let CONS=[];
   for(let i=0;i<k;i++){const c=+(((r2()-0.55)*9)).toFixed(2), pr=Math.round(20000+r2()*180000);
     CONS.push({n:POOLC[i%POOLC.length], w:+(raw[i]/sum*100).toFixed(1), c, pr});}
 })();
-function setCon(t,btn){document.querySelectorAll('#conTabs .tab').forEach(b=>b.classList.remove('active'));btn.classList.add('active');
-  document.getElementById('con-list').style.display=t==='list'?'block':'none';
-  document.getElementById('con-chart').style.display=t==='chart'?'block':'none';
-  if(t==='chart') renderConChart();}
-const CON_PAGE=8;        // 한 번에 보여줄 개수 (나중에 서버 limit)
-let conShown=0;          // 현재까지 렌더된 개수 (나중에 서버 offset)
-
+const CON_PAGE=8; let conShown=0, CONVIEW=[];
+// ETF 랭킹 TOP5 디자인 (번호+종목명 / 현재가+대비) — 일반종목이라 운용사·배지·헤더 없음, sub엔 비중
 function conRowHtml(c,i){
-  const u=c.c>=0, amt=Math.round(c.pr*c.c/100);
-  return `<div class="lrow">
-    <div class="c-name"><span class="nm">${c.n}</span><div class="meta">${(600000+i*111).toString().slice(0,6)} · KOSPI</div></div>
-    <div class="num">${c.w.toFixed(1)}%</div>
-    <div class="c-price"><div class="pr">${won(c.pr)}</div>
-      <div class="chg ${u?'up-c':'down-c'}">${u?'▲':'▼'} ${won(Math.abs(amt))} (${u?'+':''}${c.c.toFixed(2)}%)</div></div>
+  const u=c.c>=0, amt=Math.round(c.pr*c.c/100), cls=u?'up-c':'down-c';
+  return `<div class="listrow">
+    <div class="l">
+      <div class="rk${i===0?' top':''}">${i+1}</div>
+      <div><div class="t">${c.n}</div><div class="s">비중 ${c.w.toFixed(1)}%</div></div>
+    </div>
+    <div class="r"><div class="p ${cls}">${won(c.pr)}</div>
+      <div class="c ${cls}">${u?'▲':'▼'}${won(Math.abs(amt))} (${u?'+':''}${c.c.toFixed(2)}%)</div></div>
   </div>`;
 }
-function conLoadMore(){   // '더보기' → 다음 페이지 append
-  const next=CONS.slice(conShown, conShown+CON_PAGE);
+function renderConList(){   // 정렬 콤보 변경 → 처음부터 다시
+  const by=document.getElementById('conSort').value;                 // c=등락률순, w=투자비중순
+  CONVIEW=[...CONS].sort((a,b)=> by==='c' ? b.c-a.c : b.w-a.w);
+  conShown=0; document.getElementById('conListBody').innerHTML=''; conLoadMore();
+}
+function conLoadMore(){     // 더보기 → 다음 페이지 append
+  const next=CONVIEW.slice(conShown, conShown+CON_PAGE);
   document.getElementById('conListBody').insertAdjacentHTML('beforeend',
     next.map((c,j)=>conRowHtml(c, conShown+j)).join(''));
   conShown+=next.length;
-  document.getElementById('conMoreBtn').style.display = conShown<CONS.length ? '' : 'none';
+  document.getElementById('conMoreBtn').style.display = conShown<CONVIEW.length ? '' : 'none';
 }
-conLoadMore();           // 첫 페이지
+renderConList();           // 첫 렌더
 
-const PIE=['#5a63ff','#e2504e','#4b7fd6','#2a9d63','#f0a03c','#8a5cff','#e26aa0','#3cc4c4','#9aa2b5','#b5843c'];
-function renderConChart(){
-  const area=document.getElementById('conChartArea');
-  const cons=CONS.slice(0,10);        // 차트는 상위 10개만 (리스트는 전체 페이징)
-  // ---- 파이 (왼쪽 1/3) ----
-  const cx=110,cy=110,r=100; let a0=-Math.PI/2, ps='';
-  cons.forEach((c,i)=>{const a1=a0+c.w/100*Math.PI*2, x0=cx+r*Math.cos(a0),y0=cy+r*Math.sin(a0),x1=cx+r*Math.cos(a1),y1=cy+r*Math.sin(a1),large=(a1-a0)>Math.PI?1:0;
-    ps+=`<path d="M${cx},${cy} L${x0.toFixed(1)},${y0.toFixed(1)} A${r},${r} 0 ${large} 1 ${x1.toFixed(1)},${y1.toFixed(1)} Z" fill="${PIE[i%PIE.length]}" stroke="#fff" stroke-width="1.5"/>`; a0=a1;});
-  const legend=cons.map((c,i)=>`<div class="li"><span class="sw" style="background:${PIE[i%PIE.length]}"></span>${c.n}<span class="w">${c.w.toFixed(1)}%</span></div>`).join('');
-  // ---- 막대 (오른쪽 2/3) ----
-  const W=Math.max(360,cons.length*72),H=250,padT=32,padB=46;
-  const vals=cons.map(c=>c.c),mx=Math.max(0,...vals),mn=Math.min(0,...vals),range=(mx-mn)||1;
-  const plot=H-padT-padB,y0b=padT+(mx/range)*plot,bw=Math.min(40,(W/cons.length)*0.5);
-  let g='';
-  cons.forEach((c,i)=>{const bx=(i+0.5)*W/cons.length,u=c.c>=0,col=u?'#e2504e':'#4b7fd6';
-    const bh=Math.max(1,Math.abs(c.c)/range*plot),by=u?y0b-bh:y0b;
-    g+=`<rect x="${(bx-bw/2).toFixed(1)}" y="${by.toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="3" fill="${col}"/>
-      <text x="${bx.toFixed(1)}" y="${(u?by-6:y0b-6).toFixed(1)}" text-anchor="middle" font-size="11" font-weight="800" fill="${col}">${u?'+':''}${c.c.toFixed(1)}</text>
-      <text x="${bx.toFixed(1)}" y="${(H-padB+20).toFixed(1)}" text-anchor="middle" font-size="10.5" font-weight="700" fill="#4a4f60">${c.n.length>4?c.n.slice(0,4):c.n}</text>`;});
-  g+=`<line x1="0" y1="${y0b.toFixed(1)}" x2="${W}" y2="${y0b.toFixed(1)}" stroke="#c7cede" stroke-width="1"/>`;
-  area.innerHTML=`<div class="conflex">
-    <div class="conpie"><div class="cap">구성종목 비중</div>
-      <svg viewBox="0 0 220 220" width="100%" style="max-width:220px" preserveAspectRatio="xMidYMid meet">${ps}</svg>
-      <div class="pielegend">${legend}</div></div>
-    <div class="conbar"><div class="cap">구성종목 당일 등락률</div>
-      <div style="overflow-x:auto"><svg viewBox="0 0 ${W} ${H}" width="100%" style="min-width:${W}px;max-width:100%" preserveAspectRatio="xMidYMid meet">${g}</svg></div></div>
-  </div>`;
-}
+/* (구성종목 파이/막대 차트는 리스트+정렬 콤보로 대체되어 제거됨) */
 </script>
 </body>
 </html>
