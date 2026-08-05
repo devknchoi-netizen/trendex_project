@@ -2,7 +2,7 @@
 # ECR 저장소 (was / web / batch)
 # ────────────────────────────────────────────────
 locals {
-  ecr_repo_names = ["was", "web", "batch"]
+  ecr_repo_names = ["was", "api", "web", "batch"]
 }
 
 resource "aws_ecr_repository" "this" {

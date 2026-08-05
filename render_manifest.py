@@ -4,9 +4,8 @@ import string
 import sys
 from pathlib import Path
 
-# 쿠버네티스 동적 정보 3개 (네임스페이스, web/was 이미지 레포지토리 주소)
-# required = ["APP_NAMESPACE", "WEB_IMAGE", "WAS_IMAGE"]
-required = ["APP_NAMESPACE", "WEB_IMAGE", "WAS_IMAGE", "BATCH_IMAGE"]  # ← BATCH_IMAGE 추가
+# 쿠버네티스 동적 정보 (네임스페이스, was/api/web 이미지 레포지토리 주소)
+required = ["APP_NAMESPACE", "WEB_IMAGE", "WAS_IMAGE", "API_IMAGE", "BATCH_IMAGE"]  # ← API_IMAGE 추가
 missing = [name for name in required if not os.getenv(name)]
 # 해당 정보를 획득하지 못하면 중단
 if missing:

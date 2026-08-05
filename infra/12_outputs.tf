@@ -60,6 +60,9 @@ output "db_subnet_ids" {
 output "was_ecr_repository_url" {
   value = aws_ecr_repository.this["was"].repository_url
 }
+output "api_ecr_repository_url" {
+  value = aws_ecr_repository.this["api"].repository_url
+}
 output "web_ecr_repository_url" {
   value = aws_ecr_repository.this["web"].repository_url
 }

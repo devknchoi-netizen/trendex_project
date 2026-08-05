@@ -19,11 +19,12 @@ services:
       timeout: 3s
       retries: 10
 
-  loader:                           # data/의 csv를 etf 테이블로 적재 (db/load_etf.py, 1회성)
+  loader:                           # data/의 csv를 etf 테이블로 적재 (apps/api/db/load_etf.py, 1회성)
     image: python:3.11-slim
     working_dir: /app
     volumes:
-      - .:/app
+      - ./apps/api/db:/app/db
+      - ./data:/app/data
     environment:
       DB_HOST: db
       DB_PORT: 3306
@@ -36,15 +37,19 @@ services:
         condition: service_healthy
     profiles: ["tools"]             # 평소 up 에는 안 뜨고, 필요할 때만 run
 
-  api:                               # 김태원님 담당 — etf 테이블 조회 WAS (api/main.py, 수정하지 않음)
-    build:
-      context: .
-      dockerfile: api/Dockerfile
+  batch:                            # KRX ETF 데이터 자동 수집 (apps/batch, 진행 중 — 수동 실행용)
+    build: ./apps/batch
+    env_file:
+      - path: ./apps/batch/.env       # KRX_ID / KRX_PW — 없으면 실행 시점에 에러
+        required: false
+    volumes:
+      - ./data:/app/data
+    profiles: ["tools"]             # 평소 up 에는 안 뜨고, 필요할 때만 run
+
+  api-service:                       # etf 테이블 조회 WAS (apps/api, 수정하지 않음)
+    build: ./apps/api
     container_name: etf-api
     restart: unless-stopped
-    env_file:                        # KIS 지수(APP_KEY_REAL 등)용 — 없어도 실행됨(지수 기능만 비활성)
-      - path: .env
-        required: false
     environment:                     # DB 계정(코드에 고정)
       DB_HOST: db                    # ★ 컨테이너끼리는 'db' (localhost 아님)
       DB_PORT: 3306
@@ -57,15 +62,15 @@ services:
       db:
         condition: service_healthy
 
-  was:                               # 내(신윤모) 담당 — KIS 지수 직접 호출 + Bedrock 시장 요약
-    build: ./backend
+  was-service:                       # KIS 지수 직접 호출 + Bedrock 시장 요약
+    build: ./apps/was
     restart: unless-stopped
     env_file:
-      - path: ./backend/.env
+      - path: ./apps/was/.env
         required: false   # KIS/AWS 키 없이도 뜨긴 함(호출 시점에 에러) — 로컬 개발 편의용
     environment:
       AWS_REGION: ap-southeast-1
-      # 국내 지수 분봉 히스토리 — 김태원님의 etf DB에 index_history 테이블만 추가해서 공유
+      # 국내 지수 분봉 히스토리 — api가 쓰는 etf DB에 index_history 테이블만 추가해서 공유
       DB_HOST: db
       DB_PORT: 3306
       DB_NAME: etf
@@ -79,14 +84,14 @@ services:
       db:
         condition: service_healthy
 
-  web:                               # nginx: 정적 프론트 + /api(김태원)·/api/v1(나) 프록시
-    build: ./frontend
+  web:                               # nginx: 정적 프론트 + /api·/api/v1 프록시
+    build: ./apps/web
     restart: unless-stopped
     ports:
       - "8080:80"                    # 브라우저는 http://localhost:8080
     depends_on:
-      - api
-      - was
+      - api-service
+      - was-service
 
 volumes:
   mysqldata:

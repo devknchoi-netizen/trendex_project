@@ -34,6 +34,8 @@ call :terraform_output WEB_REPO web_ecr_repository_url
 if errorlevel 1 goto :error
 call :terraform_output WAS_REPO was_ecr_repository_url
 if errorlevel 1 goto :error
+call :terraform_output API_REPO api_ecr_repository_url
+if errorlevel 1 goto :error
 call :terraform_output BATCH_REPO batch_ecr_repository_url
 if errorlevel 1 goto :error
 call :terraform_output RDS_HOST rds_endpoint
@@ -56,7 +58,7 @@ if errorlevel 1 goto :error
 
 echo.
 echo ============================================================
-echo [3/7] WAS/WEB/BATCH 이미지를 빌드하고 ECR에 Push합니다.
+echo [3/7] WAS/API/WEB/BATCH 이미지를 빌드하고 ECR에 Push합니다.
 echo ============================================================
 for /f "tokens=1 delims=/" %%A in ("%WEB_REPO%") do set "ECR_REGISTRY=%%A"
 aws ecr get-login-password --region "%AWS_REGION%" | docker login --username AWS --password-stdin "%ECR_REGISTRY%"
@@ -65,6 +67,11 @@ if errorlevel 1 goto :error
 docker build --platform linux/amd64 -t "%WAS_REPO%:%IMAGE_TAG%" "%ROOT_DIR%\apps\was"
 if errorlevel 1 goto :error
 docker push "%WAS_REPO%:%IMAGE_TAG%"
+if errorlevel 1 goto :error
+
+docker build --platform linux/amd64 -t "%API_REPO%:%IMAGE_TAG%" "%ROOT_DIR%\apps\api"
+if errorlevel 1 goto :error
+docker push "%API_REPO%:%IMAGE_TAG%"
 if errorlevel 1 goto :error
 
 docker build --platform linux/amd64 -t "%WEB_REPO%:%IMAGE_TAG%" "%ROOT_DIR%\apps\web"
@@ -107,6 +114,7 @@ echo ============================================================
 echo [5/7] Kubernetes Manifest를 생성하고 적용합니다.
 echo ============================================================
 set "WAS_IMAGE=%WAS_REPO%:%IMAGE_TAG%"
+set "API_IMAGE=%API_REPO%:%IMAGE_TAG%"
 set "WEB_IMAGE=%WEB_REPO%:%IMAGE_TAG%"
 set "BATCH_IMAGE=%BATCH_REPO%:%IMAGE_TAG%"
 %PYTHON_CMD% "%ROOT_DIR%\render_manifest.py" | kubectl apply -f -
@@ -117,6 +125,8 @@ echo ============================================================
 echo [6/7] WAS/WEB 배포 완료를 기다리고, BATCH CronJob 등록을 확인합니다.
 echo ============================================================
 kubectl rollout status deployment/was -n "%APP_NAMESPACE%" --timeout=20m
+if errorlevel 1 goto :error
+kubectl rollout status deployment/api -n "%APP_NAMESPACE%" --timeout=20m
 if errorlevel 1 goto :error
 kubectl rollout status deployment/web -n "%APP_NAMESPACE%" --timeout=20m
 if errorlevel 1 goto :error
