@@ -73,6 +73,15 @@ def summary_latest(response: Response):
     return {"summary_text": _summary_state["text"], "generated_at": _summary_state["generated_at"]}
 
 
+@app.post("/internal/summary/run")
+def trigger_summary_batch():
+    """배치를 즉시 1회 실행. 로컬 테스트 및 운영에서 CronJob 대신 수동 트리거용."""
+    _run_summary_batch()
+    if not _summary_state["text"]:
+        raise HTTPException(status_code=502, detail="배치 실행 실패 (로그 확인)")
+    return {"status": "ok", "generated_at": _summary_state["generated_at"]}
+
+
 def _run_summary_batch():
     """지수 시세를 모아 Bedrock으로 시장 요약을 생성해 메모리에 캐시한다.
        요청 시점이 아니라 스케줄러가 주기적으로(1일 1회) 미리 실행한다."""
@@ -92,9 +101,10 @@ scheduler = BackgroundScheduler()
 
 @app.on_event("startup")
 def on_startup():
-    scheduler.add_job(_run_summary_batch, "interval", hours=24, id="market_summary", next_run_time=None)
+    scheduler.add_job(_run_summary_batch, "interval", hours=24, id="market_summary")
     scheduler.start()
     logger.info("스케줄러 시작 (시장 요약 24시간마다 갱신)")
+    scheduler.add_job(_run_summary_batch, id="market_summary_initial")  # 기동 직후 1회 즉시 실행
 
 
 @app.on_event("shutdown")

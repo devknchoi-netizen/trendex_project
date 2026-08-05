@@ -6,7 +6,9 @@ services:
       - path: ./backend/.env
         required: false   # KIS/AWS 키 없이도 뜨긴 함(호출 시점에 에러) — 로컬 개발 편의용
     environment:
-      AWS_REGION: ap-northeast-2
+      AWS_REGION: ap-southeast-1
+    volumes:
+      - ${HOME}/.aws:/root/.aws:ro   # 로컬 aws configure 자격증명 재사용(운영은 IRSA/Secret으로 대체)
     ports:
       - "8000:8000"
 
