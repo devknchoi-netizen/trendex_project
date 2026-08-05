@@ -441,12 +441,15 @@ function renderIndexList(){
 renderIndexList();
 selectIndex('KOSPI');
 
-/* ===== 국내 지수(KOSPI/KOSDAQ) 실데이터 연동 =====
-   KIS Open API 실호출 결과(/api/v1/index)로 위 더미 INDEX 값을 교체한다.
-   해외 지수는 WAS 담당 범위 밖이라 더미 값을 그대로 둔다. */
-async function loadDomesticIndex(name, code){
+/* ===== 지수 실데이터 연동 (국내 + 해외, KIS Open API /api/v1/index) ===== */
+const INDEX_API_CODE = {
+  'KOSPI':'KOSPI', 'KOSDAQ':'KOSDAQ',
+  'DOW':'DOW', 'S&P500':'SP500', 'NASDAQ':'NASDAQ',
+  '필라델피아반도체':'SOX', '중국상해종합':'SHANGHAI',
+};
+async function loadIndex(name){
   try{
-    const res = await fetch(`/api/v1/index?code=${code}`);
+    const res = await fetch(`/api/v1/index?code=${INDEX_API_CODE[name]}`);
     if(!res.ok) return;
     const d = await res.json();
     if(d.price == null) return;
@@ -457,11 +460,8 @@ async function loadDomesticIndex(name, code){
     };
   }catch(e){ console.warn('지수 조회 실패', name, e); }
 }
-(async function refreshDomesticIndexes(){
-  await Promise.all([
-    loadDomesticIndex('KOSPI', 'KOSPI'),
-    loadDomesticIndex('KOSDAQ', 'KOSDAQ'),
-  ]);
+(async function refreshAllIndexes(){
+  await Promise.all(Object.keys(INDEX_API_CODE).map(loadIndex));
   renderIndexList();
   selectIndex(document.querySelector('.idxname').textContent || 'KOSPI');
 })();

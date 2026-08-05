@@ -1,3 +1,4 @@
+import datetime
 import time
 
 import requests
@@ -51,6 +52,34 @@ def get_index_price(code: str) -> dict:
             "FID_INPUT_HOUR_1": "60",
             "FID_INPUT_ISCD": code,
             "FID_COND_MRKT_DIV_CODE": "U",
+        },
+        timeout=10,
+    )
+    res.raise_for_status()
+    return res.json()
+
+
+def get_overseas_index_price(code: str) -> dict:
+    """해외 지수 시세 조회. code 예: DOW=.DJI, NASDAQ=COMP, S&P500=SPX, 필라델피아반도체=SOX"""
+    token = get_access_token()
+    today = datetime.date.today()
+    start = today - datetime.timedelta(days=7)  # 휴장일 대비 여유
+    res = requests.get(
+        f"{settings.kis_base_url}/uapi/overseas-price/v1/quotations/inquire-daily-chartprice",
+        headers={
+            "content-type": "application/json; charset=utf-8",
+            "authorization": f"Bearer {token}",
+            "appkey": settings.kis_app_key,
+            "appsecret": settings.kis_app_secret,
+            "tr_id": "FHKST03030100",
+            "custtype": "P",
+        },
+        params={
+            "FID_COND_MRKT_DIV_CODE": "N",  # N: 해외지수
+            "FID_INPUT_ISCD": code,
+            "FID_INPUT_DATE_1": start.strftime("%Y%m%d"),
+            "FID_INPUT_DATE_2": today.strftime("%Y%m%d"),
+            "FID_PERIOD_DIV_CODE": "D",
         },
         timeout=10,
     )
