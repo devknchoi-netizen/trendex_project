@@ -1,6 +1,3 @@
-# ────────────────────────────────────────────────
-# Ingress 관련 설정 (tf-step6와 동일)
-# ────────────────────────────────────────────────
 apiVersion: eks.amazonaws.com/v1
 kind: IngressClassParams
 metadata:
@@ -25,10 +22,6 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: ${APP_NAMESPACE}
-
-# ────────────────────────────────────────────────
-# WAS (FastAPI) — tf-step6와 완전히 동일한 패턴
-# ────────────────────────────────────────────────
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -65,16 +58,28 @@ spec:
             - secretRef:
                 name: rds-secret
           resources:
-            requests: { cpu: 100m, memory: 128Mi }
-            limits: { cpu: 500m, memory: 512Mi }
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
           readinessProbe:
-            httpGet: { path: /health, port: http }
+            httpGet:
+              path: /health
+              port: http
             initialDelaySeconds: 5
             periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
           livenessProbe:
-            httpGet: { path: /health, port: http }
+            httpGet:
+              path: /health
+              port: http
             initialDelaySeconds: 15
             periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
 ---
 apiVersion: v1
 kind: Service
@@ -120,11 +125,9 @@ spec:
     - type: Resource
       resource:
         name: cpu
-        target: { type: Utilization, averageUtilization: 60 }
-
-# ────────────────────────────────────────────────
-# WEB (Streamlit) — 포트/헬스체크/환경변수가 변경된 부분
-# ────────────────────────────────────────────────
+        target:
+          type: Utilization
+          averageUtilization: 60
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -156,21 +159,30 @@ spec:
           imagePullPolicy: Always
           ports:
             - name: http
-              containerPort: 8501
-          env:
-            - name: WAS_URL
-              value: "http://was-service:8000"
+              containerPort: 80
           resources:
-            requests: { cpu: 100m, memory: 256Mi }
-            limits: { cpu: 500m, memory: 512Mi }
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 300m
+              memory: 256Mi
           readinessProbe:
-            httpGet: { path: /_stcore/health, port: http }
-            initialDelaySeconds: 5
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 3
             periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
           livenessProbe:
-            httpGet: { path: /_stcore/health, port: http }
-            initialDelaySeconds: 15
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 10
             periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
 ---
 apiVersion: v1
 kind: Service
@@ -182,7 +194,7 @@ spec:
     app: web
   ports:
     - name: http
-      port: 8501
+      port: 80
       targetPort: http
   type: ClusterIP
 ---
@@ -216,38 +228,9 @@ spec:
     - type: Resource
       resource:
         name: cpu
-        target: { type: Utilization, averageUtilization: 60 }
-
-# ────────────────────────────────────────────────
-# BATCH — CronJob (완전히 새로운 컴포넌트)
-# ────────────────────────────────────────────────
----
-apiVersion: batch/v1
-kind: CronJob
-metadata:
-  name: batch
-  namespace: ${APP_NAMESPACE}
-spec:
-  schedule: "30 6 * * *"          # UTC 06:30 = KST 15:30 (장 마감 후)
-  concurrencyPolicy: Forbid
-  successfulJobsHistoryLimit: 3
-  failedJobsHistoryLimit: 3
-  jobTemplate:
-    spec:
-      backoffLimit: 2
-      template:
-        spec:
-          restartPolicy: OnFailure
-          containers:
-            - name: batch
-              image: ${BATCH_IMAGE}
-              envFrom:
-                - secretRef:
-                    name: rds-secret
-
-# ────────────────────────────────────────────────
-# Ingress — web-service(8501)로 라우팅
-# ────────────────────────────────────────────────
+        target:
+          type: Utilization
+          averageUtilization: 60
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress
@@ -265,4 +248,4 @@ spec:
               service:
                 name: web-service
                 port:
-                  number: 8501
+                  number: 80
