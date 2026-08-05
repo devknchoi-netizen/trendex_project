@@ -13,9 +13,12 @@ class Settings(BaseSettings):
     aws_region: str = "ap-southeast-1"
     bedrock_model_id: str = "anthropic.claude-3-5-sonnet-20240620-v1:0"
 
-    # DynamoDB (국내 지수 분봉 히스토리 — was 전용, 김태원님 RDS와 무관)
-    dynamodb_region: str = "ap-northeast-2"
-    dynamodb_table: str = "trendex-index-history"
+    # 국내 지수 분봉 히스토리 — 김태원님의 MySQL(etf DB)에 index_history 테이블만 추가해서 공유
+    db_host: str = "db"
+    db_port: int = 3306
+    db_name: str = "etf"
+    db_user: str = "admin"
+    db_pass: str = "devpass"
 
     # 캐시 TTL(초) — 데이터가 하루 1회 수준으로만 바뀌므로 짧게 재호출하지 않는다
     price_cache_ttl: int = 3600

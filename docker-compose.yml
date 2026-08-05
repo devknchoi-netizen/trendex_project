@@ -65,11 +65,19 @@ services:
         required: false   # KIS/AWS 키 없이도 뜨긴 함(호출 시점에 에러) — 로컬 개발 편의용
     environment:
       AWS_REGION: ap-southeast-1
+      # 국내 지수 분봉 히스토리 — 김태원님의 etf DB에 index_history 테이블만 추가해서 공유
+      DB_HOST: db
+      DB_PORT: 3306
+      DB_NAME: etf
+      DB_USER: admin
+      DB_PASS: devpass
     volumes:
-      - ${HOME}/.aws:/root/.aws:ro   # 로컬 aws configure 자격증명 재사용. 국내 지수 분봉 히스토리는
-                                      # DynamoDB(trendex-index-history)에 저장 — 이 자격증명으로 접근
+      - ${HOME}/.aws:/root/.aws:ro   # 로컬 aws configure 자격증명 재사용(운영은 IRSA/Secret으로 대체)
     ports:
       - "8000:8000"                  # http://localhost:8000/docs 직접 접근용
+    depends_on:
+      db:
+        condition: service_healthy
 
   web:                               # nginx: 정적 프론트 + /api(김태원)·/api/v1(나) 프록시
     build: ./frontend
