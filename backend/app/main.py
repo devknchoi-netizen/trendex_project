@@ -1,35 +1,103 @@
 import logging
 
-from fastapi import FastAPI, Response, status
+from apscheduler.schedulers.background import BackgroundScheduler
+from cachetools import TTLCache, cached
+from fastapi import FastAPI, HTTPException, Response, status
+from fastapi.middleware.cors import CORSMiddleware
 from prometheus_fastapi_instrumentator import Instrumentator
 
-from app.db import check_db_ready
+from app.bedrock import generate_market_summary
+from app.config import settings
+from app.kis_client import get_index_price
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("trendex")
 
 app = FastAPI(title="TrendeX API")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 Instrumentator().instrument(app).expose(app)
+
+INDEX_CODES = {"KOSPI": "0001", "KOSDAQ": "1001", "KOSPI200": "2001"}
+
+_index_cache = TTLCache(maxsize=len(INDEX_CODES), ttl=settings.price_cache_ttl)
+_summary_state = {"text": None, "generated_at": None}
+
+
+@cached(_index_cache)
+def _fetch_index_price(code: str) -> dict:
+    return get_index_price(code)
 
 
 @app.get("/health/live")
 def health_live():
-    # 프로세스 생존만 확인한다. DB 등 외부 의존성은 절대 검사하지 않는다.
+    # 프로세스 생존만 확인한다. 외부 API(KIS/Bedrock) 상태는 절대 검사하지 않는다.
     return {"status": "ok"}
 
 
 @app.get("/health/ready")
 def health_ready(response: Response):
-    try:
-        check_db_ready()
-        return {"status": "ready"}
-    except Exception as exc:
-        logger.warning("readiness check failed: %s", exc)
+    if not settings.kis_app_key or not settings.kis_app_secret:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-        return {"status": "not_ready"}
+        return {"status": "not_ready", "reason": "KIS credentials missing"}
+    return {"status": "ready"}
+
+
+@app.get("/api/v1/index")
+def index_price(code: str = "KOSPI"):
+    if code not in INDEX_CODES:
+        raise HTTPException(status_code=400, detail=f"code는 {list(INDEX_CODES)} 중 하나여야 합니다")
+    try:
+        data = _fetch_index_price(INDEX_CODES[code])
+    except Exception as exc:
+        logger.warning("KIS 조회 실패(%s): %s", code, exc)
+        raise HTTPException(status_code=502, detail="KIS API 조회 실패") from exc
+
+    output = data.get("output1") or data.get("output") or {}
+    if isinstance(output, list):
+        output = output[0] if output else {}
+    return {
+        "code": code,
+        "price": output.get("bstp_nmix_prpr"),
+        "change": output.get("bstp_nmix_prdy_vrss"),
+        "change_rate": output.get("bstp_nmix_prdy_ctrt"),
+    }
+
+
+@app.get("/api/v1/summary/latest")
+def summary_latest(response: Response):
+    if not _summary_state["text"]:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "not_ready", "reason": "아직 배치가 요약을 생성하지 않았습니다"}
+    response.headers["Cache-Control"] = f"public, max-age={settings.summary_cache_ttl}"
+    return {"summary_text": _summary_state["text"], "generated_at": _summary_state["generated_at"]}
+
+
+def _run_summary_batch():
+    """지수 시세를 모아 Bedrock으로 시장 요약을 생성해 메모리에 캐시한다.
+       요청 시점이 아니라 스케줄러가 주기적으로(1일 1회) 미리 실행한다."""
+    import datetime
+
+    try:
+        snapshots = {name: _fetch_index_price(code) for name, code in INDEX_CODES.items()}
+        _summary_state["text"] = generate_market_summary(snapshots)
+        _summary_state["generated_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
+        logger.info("시장 요약 배치 완료")
+    except Exception:
+        logger.exception("시장 요약 배치 실패")
+
+
+scheduler = BackgroundScheduler()
+
+
+@app.on_event("startup")
+def on_startup():
+    scheduler.add_job(_run_summary_batch, "interval", hours=24, id="market_summary", next_run_time=None)
+    scheduler.start()
+    logger.info("스케줄러 시작 (시장 요약 24시간마다 갱신)")
 
 
 @app.on_event("shutdown")
 def on_shutdown():
+    scheduler.shutdown(wait=False)
     logger.info("graceful shutdown")
