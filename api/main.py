@@ -71,9 +71,7 @@ def new_listings(
             SELECT `종목명`, `종가`, `대비`, `등락률`, `추적배수`, `운용사`
             FROM etf
             WHERE `상장일` = :listed AND `등록일` = :rd
-            ORDER BY CASE `추적배수`                     -- 추적배수 높은 순 (x2 > x1 > -1 > -2)
-                       WHEN 'x2' THEN 2 WHEN 'x1' THEN 1
-                       WHEN '-1' THEN -1 WHEN '-2' THEN -2 ELSE 0 END DESC
+            ORDER BY `등락률` DESC
             LIMIT :limit
         """), {"listed": listed, "rd": ref_date, "limit": limit}).mappings().all()
 
@@ -224,6 +222,23 @@ def currency_class():
             "items": [{"name": r["name"], "change": float(r["change"])} for r in rows]}
 
 
+# ============ 전체 — 대분류별 평균 등락률 (explorer '전체' 탭) ============
+@app.get("/api/overall-class")
+def overall_class():
+    """전체 = 대분류별 평균 등락률 (내림차순)."""
+    with engine.connect() as conn:
+        ref_date = conn.execute(text("SELECT MAX(`등록일`) FROM etf")).scalar()
+        rows = conn.execute(text("""
+            SELECT `대분류` AS name, ROUND(AVG(`등락률`), 3) AS `change`
+            FROM etf
+            WHERE `등록일`=:rd AND `대분류` IS NOT NULL AND `대분류` <> ''
+            GROUP BY `대분류`
+            ORDER BY `change` DESC
+        """), {"rd": ref_date}).mappings().all()
+    return {"count": len(rows),
+            "items": [{"name": r["name"], "change": float(r["change"])} for r in rows]}
+
+
 # ============ ETF 목록 필터 dropdown 옵션 ============
 @app.get("/api/etf-filters")
 def etf_filters():
@@ -251,6 +266,8 @@ _CLS_COL = {                              # 분류 클릭 type → (컬럼, 추�
     "sector": ("`업종`",       ""),
     "size":   ("`소분류`",     " AND `중분류`='규모'"),
     "stock":  ("`기초지수명`",  " AND `중분류`='단일종목'"),
+    "daebun": ("`대분류`",     ""),   # '전체' 탭에서 대분류 막대 클릭
+    "jung":   ("`중분류`",     ""),   # 통화 등 중분류 막대 클릭
 }
 _SORT_COLS = {"등락률", "종가", "거래량", "순자산총액", "대비"}
 
@@ -278,7 +295,10 @@ def etfs(
         elif asset:
             where.append("`대분류`=:asset"); params["asset"] = asset
 
-        if cls_type in _CLS_COL and cls_key:                 # 분류 클릭 (기본 필터)
+        if cls_type == "midsub" and cls_key and "|" in cls_key:   # 채권/원자재: 중분류|소분류
+            m, s = cls_key.split("|", 1)
+            where.append("`중분류`=:_mid AND `소분류`=:_sub"); params["_mid"] = m; params["_sub"] = s
+        elif cls_type in _CLS_COL and cls_key:               # 분류 클릭 (기본 필터)
             col, extra = _CLS_COL[cls_type]
             where.append(f"{col}=:cls_key{extra}"); params["cls_key"] = cls_key
 

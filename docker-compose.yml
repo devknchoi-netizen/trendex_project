@@ -19,6 +19,25 @@ services:
       timeout: 3s
       retries: 10
 
+  loader:                            # 데이터 적재 (db 준비되면 1회 실행 후 종료)
+    build:
+      context: .
+      dockerfile: db/Dockerfile
+    container_name: etf-loader
+    environment:                     # DB 계정(코드에 고정)
+      DB_HOST: db                    # ★ 컨테이너끼리는 'db'
+      DB_PORT: 3306
+      DB_NAME: etf
+      DB_USER: admin
+      DB_PASS: devpass
+    volumes:
+      - ./data:/app/data             # 원본 CSV (날짜 폴더)
+      - ./db:/app/db                 # 적재 스크립트 (수정 즉시 반영)
+    depends_on:
+      db:
+        condition: service_healthy   # db가 healthy 된 뒤 적재
+    restart: "no"                    # 1회 적재 후 종료 (up 할 때마다 새 날짜만 채움)
+
   api:                               # WAS (FastAPI)
     build:
       context: .

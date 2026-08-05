@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ETF Dashboard</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
 <style>
   :root{
     --up:#e2504e; --down:#4b7fd6;
@@ -104,7 +105,9 @@
     padding:2px 7px;border-radius:6px;margin-left:6px;vertical-align:middle;}
   .lev{display:inline-block;background:#eef0ff;color:var(--accent);font-size:11px;font-weight:800;
     padding:2px 7px;border-radius:6px;margin-left:5px;vertical-align:middle;}
-  .listrow{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);}
+  .listrow{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);transition:background .12s;border-radius:8px;}
+  .listrow.picked{background:#2b3040;padding-left:8px;padding-right:8px;}
+  .listrow.picked *{color:#fff!important;}
   .listrow:last-child{border-bottom:none;}
   .listrow .l{display:flex;align-items:center;gap:12px;}        /* 번호 + 종목정보 */
   .listrow .l .t{font-size:14px;font-weight:800;}
@@ -154,13 +157,9 @@
     </div>
 
     <div class="card">
-      <div class="plus">+</div>
+      <div class="plus" onclick="location.href='etf_explorer.html?asset='+encodeURIComponent('주식')+'&cls=region'">+</div>
       <div class="maphead">
         <h2 id="mapTitle">세계 지역별 등락률</h2>
-        <div class="toggle" id="assetToggle" style="margin-right:34px;">
-          <button class="active" onclick="setAsset('주식',this)">주식</button>
-          <button onclick="setAsset('채권',this)">채권</button>
-        </div>
       </div>
       <div class="mapwrap">
         <svg viewBox="0 6 640 252" width="100%" id="worldmap">
@@ -183,7 +182,6 @@
   <div class="grid3">
     <!-- 투자자별 매매동향 (ETF) -->
     <div class="card">
-      <div class="plus">+</div>
       <h2>투자자별 매매동향 <span style="font-size:13px;color:var(--muted);font-weight:700;">· ETF</span></h2>
       <table class="tradetbl">
         <thead><tr><th>구분</th><th>매도</th><th>매수</th><th>순매수</th></tr></thead>
@@ -198,7 +196,7 @@
 
     <!-- ETF 랭킹 (선택 토글) -->
     <div class="card">
-      <div class="plus">+</div>
+      <div class="plus" onclick="goRankExplorer()">+</div>
       <h2>ETF 랭킹 TOP5</h2>
       <div class="tabs" id="rankTabs">
         <button class="tab active" onclick="loadRank('updown',this)">등락률</button>
@@ -211,7 +209,7 @@
 
     <!-- 신규상장종목 -->
     <div class="card">
-      <div class="plus">+</div>
+      <div class="plus" onclick="location.href='etf_explorer.html?sort='+encodeURIComponent('등락률')">+</div>
       <select id="ipoDate" class="delay" onchange="loadIpo(this.value)">
         <option value="20260728">2026.07.28</option>
         <option value="20260731">2026.07.31</option>
@@ -224,12 +222,9 @@
 
   <!-- ===== BOTTOM: TREEMAP ===== -->
   <div class="card full" style="margin-top:22px;">
+    <div class="plus" onclick="location.href='etf_explorer.html?asset='+encodeURIComponent('주식')+'&cls=sector'">+</div>
     <div class="tmtop">
-      <h2>ETF 시장 트리맵</h2>
-      <div class="toggle" id="tmToggle">
-        <button class="active" onclick="loadTreemap('sector',this)">테마별</button>
-        <button onclick="loadTreemap('manager',this)">운용사별</button>
-      </div>
+      <h2>ETF 시장 트리맵 <span style="font-size:13px;color:var(--muted);font-weight:700;">· 테마별</span></h2>
     </div>
     <div class="treemap" id="treemap"></div>
   </div>
@@ -300,7 +295,14 @@ function setAsset(a,btn){
 renderMarkers();
 
 /* ===== ETF 랭킹 (실데이터 API) ===== */
+let rankBy='updown';
+// + 버튼 → 탐색으로 이동, 현재 선택한 정렬만 연동 (필터는 모두 전체)
+function goRankExplorer(){
+  const m={updown:'등락률', volume:'거래량', nav:'순자산총액'};
+  location.href='etf_explorer.html?sort='+encodeURIComponent(m[rankBy]||'등락률');
+}
 async function loadRank(by, btn){
+  rankBy=by;
   document.querySelectorAll('#rankTabs .tab').forEach(b=>b.classList.remove('active'));
   if(btn) btn.classList.add('active');
   const body=document.getElementById('rankBody');
@@ -349,10 +351,34 @@ async function loadTreemap(by, btn){
     renderTreemap();
   }catch(e){ document.getElementById('treemap').innerHTML='<div class="ipo-empty">데이터를 불러오지 못했습니다</div>'; }
 }
+// 칸 크기=순자산총액, 색=등락률(빨강↑/파랑↓), 글자색은 밝기 따라 대비
+function tmTextColor(c){const mag=Math.min(Math.abs(c)/8,1);const l=90-mag*45;return l>66?'#2b3040':'#ffffff';}
 function renderTreemap(){
   const box=document.getElementById('treemap');
+  if(!tmData.length) return;
+  if(typeof Plotly==='undefined'){ renderTreemapSVG(box); return; }   // Plotly 미로드 → SVG 폴백
+  const it=tmData;
+  const trace={
+    type:'treemap',
+    labels: it.map(d=>d.name), parents: it.map(()=>''), values: it.map(d=>d.value),
+    marker:{ colors: it.map(d=>tmColor(d.change)), line:{width:1.5, color:'#ffffff'} },
+    customdata: it.map(d=> (d.change>=0?'▲':'▼')+' '+Math.abs(d.change).toFixed(1)+'%'),
+    texttemplate:'<b>%{label}</b><br>%{customdata}', textposition:'top left',
+    textfont:{ color: it.map(d=>tmTextColor(d.change)), size:13, family:"'Apple SD Gothic Neo',sans-serif" },
+    hovertemplate:'%{label}<br>순자산 %{value:,.0f}<br>%{customdata}<extra></extra>',
+    tiling:{pad:3}, sort:true,
+  };
+  const layout={ margin:{l:0,r:0,t:0,b:0}, height:380, paper_bgcolor:'rgba(0,0,0,0)',
+    font:{family:"'Apple SD Gothic Neo',sans-serif"} };
+  Plotly.newPlot(box, [trace], layout, {displayModeBar:false, responsive:true});
+  box.on('plotly_click', ev=>{ if(!ev.points||!ev.points[0]) return;   // 업종 클릭 → 탐색(주식·업종별·트리맵) + 해당 업종 조회
+    location.href='etf_explorer.html?asset='+encodeURIComponent('주식')+'&cls=sector&view=treemap&pick='+encodeURIComponent(ev.points[0].label);
+  });
+}
+// Plotly 미로드 시 폴백 — 기존 SVG squarify
+function renderTreemapSVG(box){
   const W=box.clientWidth, H=box.clientHeight;
-  if(!W||!tmData.length) return;
+  if(!W) return;
   box.innerHTML=squarify(tmData, W, H).map(t=>{
     const up=t.change>=0;
     const showName=t.w>=34 && t.h>=26, showPct=t.w>=54 && t.h>=52;
@@ -363,7 +389,7 @@ function renderTreemap(){
   }).join('');
 }
 let tmTimer; window.addEventListener('resize', ()=>{ clearTimeout(tmTimer); tmTimer=setTimeout(()=>{ if(tmData.length) renderTreemap(); },150); });
-loadTreemap('sector', document.querySelector('#tmToggle button'));
+loadTreemap('sector');   // 테마별(업종)만 표시
 
 function goStep(name){alert('▶ 다음 단계로 이동: '+name+'\n\n(프로토타입 — 실제 화면 전환은 다음 step에서 연결)');}
 
@@ -439,14 +465,18 @@ selectIndex('KOSPI');
    좌: 번호 + 종목명(+추적배수 배지) + 운용사 / 우: 종가 + 대비(등락률%)
    추적배수는 '1배'(x1)가 아닌 것만 배지로 표시 */
 function levLabel(t){return ({x2:'레버리지','-1':'인버스','-2':'인버스2X'})[t] || t;}
+// 종목 클릭 → 선택 반전 표시 후 살짝 지연하여 상세로 이동
+function goDetail(el){
+  el.classList.add('picked');
+  setTimeout(()=>{ location.href='etf_detail.html?name='+encodeURIComponent(el.dataset.name); }, 280);
+}
 function rowHtml(i, x){
   const chg  = parseFloat(x.등락률)||0, up = chg>=0;
   const price= Number(x.종가).toLocaleString();
   const diff = Math.abs(Number(x.대비)).toLocaleString();
   const cls  = up?'up-c':'down-c';
   const lev  = (x.추적배수 && x.추적배수!=='x1') ? `<span class="lev">${levLabel(x.추적배수)}</span>` : '';
-  return `<div class="listrow" data-name="${x.종목명}" style="cursor:pointer"
-       onclick="location.href='etf_detail.html?name='+encodeURIComponent(this.dataset.name)">
+  return `<div class="listrow" data-name="${x.종목명}" style="cursor:pointer" onclick="goDetail(this)">
     <div class="l">
       <div class="rk${i===0?' top':''}">${i+1}</div>
       <div>
