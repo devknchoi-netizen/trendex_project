@@ -92,3 +92,11 @@ output "rds_master_secret_arn" {
   value     = aws_db_instance.mysql.master_user_secret[0].secret_arn
   sensitive = true
 }
+
+# ─────────────────────────────────────────────
+# GitHub Actions CI 정보
+# ─────────────────────────────────────────────
+# GitHub 저장소 변수 AWS_ROLE_ARN에 넣을 값
+output "github_actions_ci_role_arn" {
+  value = var.enable_github_actions_ci ? aws_iam_role.github_actions_ci[0].arn : null
+}
