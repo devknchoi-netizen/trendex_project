@@ -1,0 +1,193 @@
+name: Application CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "apps/**"
+      - "infra/**"
+      - ".github/workflows/ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/**"
+      - "infra/**"
+      - ".github/workflows/ci.yml"
+  workflow_dispatch:
+
+# 같은 Branch에서 CI가 중복 실행되면 이전 실행을 취소한다.
+concurrency:
+  group: application-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate infra and application sources
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout trendex-dashboard
+        uses: actions/checkout@v7
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: "1.15.8"
+          terraform_wrapper: false
+
+      - name: Terraform fmt / validate
+        working-directory: infra
+        run: |
+          set -euo pipefail
+          terraform fmt -check -recursive
+          terraform init -backend=false
+          terraform validate
+
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Python syntax check (was / api / batch)
+        run: |
+          set -euo pipefail
+          python -m py_compile $(find apps/was apps/api apps/batch -name "*.py")
+
+  build-and-push:
+    name: Build and push ${{ matrix.app }}
+    needs: validate
+
+    # Pull Request는 검증까지만 수행하고 ECR에는 Push하지 않는다.
+    if: github.event_name != 'pull_request'
+
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [was, api, web, batch]
+
+    steps:
+      - name: Checkout trendex-dashboard
+        uses: actions/checkout@v7
+
+      - name: Check required GitHub variables
+        env:
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+          ECR_WAS_REPOSITORY: ${{ vars.ECR_WAS_REPOSITORY }}
+          ECR_API_REPOSITORY: ${{ vars.ECR_API_REPOSITORY }}
+          ECR_WEB_REPOSITORY: ${{ vars.ECR_WEB_REPOSITORY }}
+          ECR_BATCH_REPOSITORY: ${{ vars.ECR_BATCH_REPOSITORY }}
+        run: |
+          set -euo pipefail
+          for variable_name in AWS_REGION AWS_ROLE_ARN ECR_WAS_REPOSITORY ECR_API_REPOSITORY ECR_WEB_REPOSITORY ECR_BATCH_REPOSITORY; do
+            if [ -z "${!variable_name:-}" ]; then
+              echo "[ERROR] GitHub Repository variable가 없습니다: ${variable_name}" >&2
+              exit 1
+            fi
+          done
+
+      - name: Configure temporary AWS credentials with OIDC
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: trendex-ci-${{ github.run_id }}-${{ matrix.app }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: ecr-login
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set image metadata
+        id: image
+        env:
+          APP_NAME: ${{ matrix.app }}
+          ECR_REGISTRY: ${{ steps.ecr-login.outputs.registry }}
+          ECR_WAS_REPOSITORY: ${{ vars.ECR_WAS_REPOSITORY }}
+          ECR_API_REPOSITORY: ${{ vars.ECR_API_REPOSITORY }}
+          ECR_WEB_REPOSITORY: ${{ vars.ECR_WEB_REPOSITORY }}
+          ECR_BATCH_REPOSITORY: ${{ vars.ECR_BATCH_REPOSITORY }}
+        run: |
+          set -euo pipefail
+
+          IMAGE_TAG="${GITHUB_SHA::12}"
+
+          case "$APP_NAME" in
+            was) REPOSITORY="$ECR_WAS_REPOSITORY" ;;
+            api) REPOSITORY="$ECR_API_REPOSITORY" ;;
+            web) REPOSITORY="$ECR_WEB_REPOSITORY" ;;
+            batch) REPOSITORY="$ECR_BATCH_REPOSITORY" ;;
+            *)
+              echo "[ERROR] 지원하지 않는 앱입니다: $APP_NAME" >&2
+              exit 1
+              ;;
+          esac
+
+          IMAGE_URI="${ECR_REGISTRY}/${REPOSITORY}"
+
+          echo "tag=${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "uri=${IMAGE_URI}" >> "$GITHUB_OUTPUT"
+          echo "sha_image=${IMAGE_URI}:${IMAGE_TAG}" >> "$GITHUB_OUTPUT"
+          echo "latest_image=${IMAGE_URI}:dev-latest" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Build and push image
+        uses: docker/build-push-action@v7
+        with:
+          context: ./apps/${{ matrix.app }}
+          file: ./apps/${{ matrix.app }}/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ${{ steps.image.outputs.sha_image }}
+            ${{ steps.image.outputs.latest_image }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.image.outputs.tag }}
+          cache-from: type=gha,scope=${{ matrix.app }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.app }}
+          provenance: mode=max
+          sbom: true
+
+      - name: Verify image in ECR
+        env:
+          APP_NAME: ${{ matrix.app }}
+          IMAGE_TAG: ${{ steps.image.outputs.tag }}
+          ECR_WAS_REPOSITORY: ${{ vars.ECR_WAS_REPOSITORY }}
+          ECR_API_REPOSITORY: ${{ vars.ECR_API_REPOSITORY }}
+          ECR_WEB_REPOSITORY: ${{ vars.ECR_WEB_REPOSITORY }}
+          ECR_BATCH_REPOSITORY: ${{ vars.ECR_BATCH_REPOSITORY }}
+        run: |
+          set -euo pipefail
+
+          case "$APP_NAME" in
+            was) REPOSITORY="$ECR_WAS_REPOSITORY" ;;
+            api) REPOSITORY="$ECR_API_REPOSITORY" ;;
+            web) REPOSITORY="$ECR_WEB_REPOSITORY" ;;
+            batch) REPOSITORY="$ECR_BATCH_REPOSITORY" ;;
+          esac
+
+          aws ecr describe-images \
+            --repository-name "$REPOSITORY" \
+            --image-ids imageTag="$IMAGE_TAG" \
+            --region "${{ vars.AWS_REGION }}" \
+            --query 'imageDetails[0].{Digest:imageDigest,PushedAt:imagePushedAt,Tags:imageTags}'
+
+      - name: Write job summary
+        run: |
+          {
+            echo "## ${{ matrix.app }} CI 완료"
+            echo
+            echo "- Commit: \`${{ github.sha }}\`"
+            echo "- Image: \`${{ steps.image.outputs.sha_image }}\`"
+            echo "- Moving tag: \`${{ steps.image.outputs.latest_image }}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

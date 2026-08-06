@@ -1,0 +1,15 @@
+# GitHub Actions OIDC CI 설정
+# 이 값들을 채운 뒤 terraform.tfvars(커밋되지 않음)로 복사해서 사용하세요.
+
+enable_github_actions_ci = true
+
+# devops_tf_k8s_ci와 같은 AWS 계정을 쓰는 경우: OIDC Provider가 계정당 1개만 존재할 수
+# 있으므로 이미 만들어져 있는 Provider와 충돌하지 않도록 false로 설정하세요.
+# 이 프로젝트 전용의 새 AWS 계정을 쓰는 경우에만 true로 두세요.
+create_github_oidc_provider = true
+
+github_owner             = "josiah113366-sketch"
+github_ci_repository     = "trendex-dashboard"
+github_ci_branch         = "main"
+github_owner_id          = "307806325"
+github_ci_repository_id  = "1321405443"

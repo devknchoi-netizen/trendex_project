@@ -99,3 +99,90 @@ variable "db_username" {
   type        = string
   default     = "admin"
 }
+
+# ────────────────────────────────────────────────
+# GitHub Actions CI 설정
+# ────────────────────────────────────────────────
+
+variable "enable_github_actions_ci" {
+  description = "GitHub Actions OIDC 및 ECR Push Role 생성 여부"
+  type        = bool
+  default     = true
+}
+
+# 중요:
+# - 이 Terraform이 OIDC Provider를 생성했다면 계속 true로 유지한다.
+# - AWS 계정에 Provider가 이미 있었고 이 Terraform State가 관리하지 않을 때만 false로 설정한다.
+#   (devops_tf_k8s_ci와 같은 AWS 계정을 쓰는 경우가 이에 해당한다.)
+variable "create_github_oidc_provider" {
+  description = "AWS 계정에 GitHub OIDC Provider를 새로 생성할지 여부. 기존 Provider를 다른 State가 관리하면 false"
+  type        = bool
+  default     = true
+}
+
+variable "github_owner" {
+  description = "trendex-dashboard 저장소를 소유한 GitHub 사용자명 또는 Organization명"
+  type        = string
+  default     = "YOUR_GITHUB_ID"
+
+  validation {
+    condition = (
+      !var.enable_github_actions_ci ||
+      (
+        length(trimspace(var.github_owner)) > 0 &&
+        !contains(["YOUR_GITHUB_ID", "GITHUB_ID", "CHANGE_ME", "REPLACE_ME"], upper(trimspace(var.github_owner))) &&
+        can(regex("^[A-Za-z0-9][A-Za-z0-9-]{0,38}$", trimspace(var.github_owner)))
+      )
+    )
+    error_message = "enable_github_actions_ci=true이면 github_owner를 실제 GitHub 사용자명 또는 Organization명으로 입력해야 합니다."
+  }
+}
+
+variable "github_ci_repository" {
+  description = "CI Source Repository 이름"
+  type        = string
+  default     = "trendex-dashboard"
+
+  validation {
+    condition = (
+      !var.enable_github_actions_ci ||
+      can(regex("^[A-Za-z0-9._-]+$", trimspace(var.github_ci_repository)))
+    )
+    error_message = "github_ci_repository에는 GitHub Repository 이름만 입력해야 합니다. 예: trendex-dashboard"
+  }
+}
+
+variable "github_ci_branch" {
+  description = "AWS CI Role 사용을 허용할 GitHub Branch"
+  type        = string
+  default     = "main"
+
+  validation {
+    condition = (
+      !var.enable_github_actions_ci ||
+      (
+        length(trimspace(var.github_ci_branch)) > 0 &&
+        !strcontains(trimspace(var.github_ci_branch), " ") &&
+        !strcontains(trimspace(var.github_ci_branch), "~") &&
+        !strcontains(trimspace(var.github_ci_branch), "^") &&
+        !strcontains(trimspace(var.github_ci_branch), ":") &&
+        !strcontains(trimspace(var.github_ci_branch), "?") &&
+        !strcontains(trimspace(var.github_ci_branch), "*") &&
+        !strcontains(trimspace(var.github_ci_branch), "[") &&
+        !strcontains(trimspace(var.github_ci_branch), "\\") &&
+        !strcontains(trimspace(var.github_ci_branch), "..")
+      )
+    )
+    error_message = "github_ci_branch에 유효한 Git Branch 이름을 입력해야 합니다. 예: main"
+  }
+}
+
+variable "github_owner_id" {
+  description = "GitHub Repository Owner numeric ID"
+  type        = string
+}
+
+variable "github_ci_repository_id" {
+  description = "GitHub Repository numeric ID"
+  type        = string
+}

@@ -70,6 +70,20 @@ output "batch_ecr_repository_url" {
   value = aws_ecr_repository.this["batch"].repository_url
 }
 
+# GitHub Actions 변수(ECR_*_REPOSITORY)에 등록할 저장소 이름 (registry 접두어 없음)
+output "was_ecr_repository_name" {
+  value = aws_ecr_repository.this["was"].name
+}
+output "api_ecr_repository_name" {
+  value = aws_ecr_repository.this["api"].name
+}
+output "web_ecr_repository_name" {
+  value = aws_ecr_repository.this["web"].name
+}
+output "batch_ecr_repository_name" {
+  value = aws_ecr_repository.this["batch"].name
+}
+
 # ─────────────────────────────────────────────
 # RDS 정보
 # ─────────────────────────────────────────────
@@ -91,4 +105,12 @@ output "rds_db_name" {
 output "rds_master_secret_arn" {
   value     = aws_db_instance.mysql.master_user_secret[0].secret_arn
   sensitive = true
+}
+
+# ─────────────────────────────────────────────
+# GitHub Actions CI 정보
+# ─────────────────────────────────────────────
+# GitHub 저장소 변수 AWS_ROLE_ARN에 넣을 값
+output "github_actions_ci_role_arn" {
+  value = var.enable_github_actions_ci ? aws_iam_role.github_actions_ci[0].arn : null
 }
