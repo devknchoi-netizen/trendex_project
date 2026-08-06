@@ -70,6 +70,20 @@ output "batch_ecr_repository_url" {
   value = aws_ecr_repository.this["batch"].repository_url
 }
 
+# GitHub Actions 변수(ECR_*_REPOSITORY)에 등록할 저장소 이름 (registry 접두어 없음)
+output "was_ecr_repository_name" {
+  value = aws_ecr_repository.this["was"].name
+}
+output "api_ecr_repository_name" {
+  value = aws_ecr_repository.this["api"].name
+}
+output "web_ecr_repository_name" {
+  value = aws_ecr_repository.this["web"].name
+}
+output "batch_ecr_repository_name" {
+  value = aws_ecr_repository.this["batch"].name
+}
+
 # ─────────────────────────────────────────────
 # RDS 정보
 # ─────────────────────────────────────────────
