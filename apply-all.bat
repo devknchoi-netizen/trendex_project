@@ -95,7 +95,7 @@ aws secretsmanager get-secret-value ^
   --output text > "%SECRET_JSON_FILE%"
 if errorlevel 1 goto :error
 
-%PYTHON_CMD% -c "import json,pathlib; d=json.loads(pathlib.Path(r'%SECRET_JSON_FILE%').read_text(encoding='utf-8')); lines=['DB_HOST=%RDS_HOST%','DB_PORT=%RDS_PORT%','DB_NAME=%RDS_DB_NAME%','DB_USER='+d['username'],'DB_PASSWORD='+d['password']]; pathlib.Path(r'%DB_ENV_FILE%').write_text('\n'.join(lines)+'\n', encoding='utf-8')"
+%PYTHON_CMD% -c "import json,pathlib; d=json.loads(pathlib.Path(r'%SECRET_JSON_FILE%').read_text(encoding='utf-8')); lines=['DB_HOST=%RDS_HOST%','DB_PORT=%RDS_PORT%','DB_NAME=%RDS_DB_NAME%','DB_USER='+d['username'],'DB_PASSWORD='+d['password'],'DB_PASS='+d['password']]; pathlib.Path(r'%DB_ENV_FILE%').write_text('\n'.join(lines)+'\n', encoding='utf-8')"
 if errorlevel 1 goto :error
 
 kubectl create namespace "%APP_NAMESPACE%" --dry-run=client -o yaml | kubectl apply -f -
@@ -103,6 +103,28 @@ if errorlevel 1 goto :error
 kubectl create secret generic rds-secret ^
   --namespace "%APP_NAMESPACE%" ^
   --from-env-file="%DB_ENV_FILE%" ^
+  --dry-run=client -o yaml | kubectl apply -f -
+if errorlevel 1 goto :error
+
+if not defined KRX_ID set "KRX_ID="
+if not defined KRX_PW set "KRX_PW="
+if "%KRX_ID%"=="" echo [경고] KRX_ID / KRX_PW 가 없어 krx-secret을 빈 값으로 생성합니다. batch는 크롤링을 건너뜁니다.
+kubectl create secret generic krx-secret ^
+  --namespace "%APP_NAMESPACE%" ^
+  --from-literal=KRX_ID="%KRX_ID%" ^
+  --from-literal=KRX_PW="%KRX_PW%" ^
+  --dry-run=client -o yaml | kubectl apply -f -
+if errorlevel 1 goto :error
+
+if not defined KIS_APP_KEY set "KIS_APP_KEY="
+if not defined KIS_APP_SECRET set "KIS_APP_SECRET="
+if "%KIS_APP_KEY%"=="" echo [경고] KIS_APP_KEY / KIS_APP_SECRET 이 없어 app-secrets를 빈 값으로 생성합니다. KIS 관련 기능은 비활성 상태로 배포됩니다.
+kubectl create secret generic app-secrets ^
+  --namespace "%APP_NAMESPACE%" ^
+  --from-literal=KIS_APP_KEY="%KIS_APP_KEY%" ^
+  --from-literal=KIS_APP_SECRET="%KIS_APP_SECRET%" ^
+  --from-literal=APP_KEY_REAL="%KIS_APP_KEY%" ^
+  --from-literal=APP_SECRET_REAL="%KIS_APP_SECRET%" ^
   --dry-run=client -o yaml | kubectl apply -f -
 if errorlevel 1 goto :error
 

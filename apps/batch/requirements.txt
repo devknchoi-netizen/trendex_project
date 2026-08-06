@@ -1,2 +1,6 @@
 pykrx==1.2.8
 python-dotenv==1.2.2
+pandas
+numpy
+sqlalchemy
+pymysql

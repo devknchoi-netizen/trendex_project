@@ -70,7 +70,10 @@ def _save(df, columns_map: dict, out_path: str):
 
 def download(trd_dd: str):
     if not os.environ.get("KRX_ID") or not os.environ.get("KRX_PW"):
-        raise RuntimeError("KRX_ID / KRX_PW 환경변수가 필요합니다 (crawler/.env 참고).")
+        # KRX 계정이 아직 없어도 CronJob 자체는 실패로 남지 않도록 건너뛴다.
+        # (db.load_etf는 data/<날짜> 폴더가 없으면 "새로 적재할 날짜 없음"으로 조용히 끝난다)
+        print("[건너뜀] KRX_ID / KRX_PW 환경변수가 없어 다운로드를 생략합니다 (crawler/.env 참고).")
+        return
 
     out_dir = f"data/{trd_dd}"
     os.makedirs(out_dir, exist_ok=True)

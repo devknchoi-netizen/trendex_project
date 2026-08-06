@@ -57,6 +57,8 @@ spec:
           envFrom:
             - secretRef:
                 name: rds-secret
+            - secretRef:
+                name: app-secrets
           resources:
             requests:
               cpu: 100m
@@ -163,6 +165,8 @@ spec:
           envFrom:
             - secretRef:
                 name: rds-secret
+            - secretRef:
+                name: app-secrets
           resources:
             requests:
               cpu: 100m
@@ -337,6 +341,31 @@ spec:
         target:
           type: Utilization
           averageUtilization: 60
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: batch
+  namespace: ${APP_NAMESPACE}
+spec:
+  schedule: "30 6 * * *"           
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: batch
+              image: ${BATCH_IMAGE}
+              envFrom:
+                - secretRef:
+                    name: rds-secret
+                - secretRef:
+                    name: krx-secret
 ---
 apiVersion: networking.k8s.io/v1
 kind: Ingress

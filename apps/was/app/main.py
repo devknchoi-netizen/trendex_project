@@ -51,9 +51,11 @@ def health_live():
 
 @app.get("/health/ready")
 def health_ready(response: Response):
+    # KIS 자격증명이 없어도 파드는 Ready로 취급한다 (쿠버네티스 readinessProbe가
+    # 이 값 때문에 영원히 막히는 걸 방지). KIS 키가 없으면 /api/v1/index 등
+    # KIS 의존 엔드포인트만 호출 시점에 개별적으로 실패한다.
     if not settings.kis_app_key or not settings.kis_app_secret:
-        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-        return {"status": "not_ready", "reason": "KIS credentials missing"}
+        logger.warning("KIS credentials missing — was는 뜨지만 KIS 관련 기능은 비활성 상태")
     return {"status": "ready"}
 
 

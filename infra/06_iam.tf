@@ -105,3 +105,19 @@ resource "aws_iam_role_policy_attachment" "eks_auto_node" {
   role       = aws_iam_role.eks_auto_node.name
   policy_arn = each.value
 }
+
+resource "aws_iam_role_policy" "eks_auto_node_bedrock" {
+  name = "${local.cluster_name}-bedrock-invoke"
+  role = aws_iam_role.eks_auto_node.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["bedrock:InvokeModel", "bedrock:InvokeModelWithResponseStream"]
+        Resource = "arn:aws:bedrock:${var.aws_region}::foundation-model/anthropic.claude-3-5-sonnet-20240620-v1:0"
+      }
+    ]
+  })
+}
