@@ -10,9 +10,12 @@ commonLabels:
   environment: dev
 
 images:
+- name: API_IMAGE
+  newName: 827913617635.dkr.ecr.ap-southeast-1.amazonaws.com/trendx2-eks-auto-dev/api
+  newTag: a2ce33c307c9
 - name: WAS_IMAGE
   newName: 827913617635.dkr.ecr.ap-southeast-1.amazonaws.com/trendx2-eks-auto-dev/was
-  newTag: 44c33a400e02
+  newTag: a2ce33c307c9
 - name: WEB_IMAGE
   newName: 827913617635.dkr.ecr.ap-southeast-1.amazonaws.com/trendx2-eks-auto-dev/web
-  newTag: 44c33a400e02
+  newTag: a2ce33c307c9
