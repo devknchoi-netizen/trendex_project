@@ -54,17 +54,17 @@ echo "[4/7] Terraform 문법 및 참조 검사"
 terraform -chdir="${INFRA_DIR}" validate
 
 echo "[5/7] WAS Python 문법 검사"
-python3 -m py_compile "${ROOT_DIR}/apps/was/app.py"
+python3 -m py_compile "${ROOT_DIR}/backend/app/main.py"
 
 echo "[6/7] WEB 이미지 빌드 및 상태 확인"
-docker build --platform linux/amd64 --tag "${WEB_IMAGE}" "${ROOT_DIR}/apps/web"
+docker build --platform linux/amd64 --tag "${WEB_IMAGE}" "${ROOT_DIR}/frontend"
 docker run --detach --name "${WEB_CONTAINER}" --add-host was-service:127.0.0.1 --publish 18080:80 "${WEB_IMAGE}" >/dev/null
-wait_for_url "http://127.0.0.1:18080/health" "WEB"
+wait_for_url "http://127.0.0.1:18080/" "WEB"
 
 echo "[7/7] WAS 이미지 빌드 및 상태 확인"
-docker build --platform linux/amd64 --tag "${WAS_IMAGE}" "${ROOT_DIR}/apps/was"
+docker build --platform linux/amd64 --tag "${WAS_IMAGE}" "${ROOT_DIR}/backend"
 docker run --detach --name "${WAS_CONTAINER}" --publish 18000:8000 "${WAS_IMAGE}" >/dev/null
-wait_for_url "http://127.0.0.1:18000/health" "WAS"
+wait_for_url "http://127.0.0.1:18000/health/live" "WAS"
 
 echo
 printf '%s\n' "CI validation completed successfully."

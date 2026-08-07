@@ -10,7 +10,7 @@ cluster_endpoint_public_access_cidrs = ["0.0.0.0/0"]
 additional_admin_role_arns = []
 
 # 비용을 더 낮추려면 Single-AZ로 변경할 수 있지만 현재는 v2와 동일한 Multi-AZ 효과를 유지
-db_instance_class    = "db.t3.micro"
+db_instance_class    = "db.t3.medium"
 db_allocated_storage = 20
 
 # ------------------------------------------------------------

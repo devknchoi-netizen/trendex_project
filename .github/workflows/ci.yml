@@ -4,14 +4,16 @@ on:
   pull_request:
     branches: [main, feature/infra-ci]
     paths:
-      - "apps/**"
+      - "backend/**"
+      - "frontend/**"
       - "infra/**"
       - "scripts/ci/**"
       - ".github/workflows/ci.yml"
   push:
     branches: [main, feature/infra-ci]
     paths:
-      - "apps/**"
+      - "backend/**"
+      - "frontend/**"
       - "infra/**"
       - "scripts/ci/**"
       - ".github/workflows/ci.yml"
@@ -57,7 +59,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        app: [web, was]
+        include:
+          - app: web
+            context: ./frontend
+          - app: was
+            context: ./backend
 
     steps:
       - name: Checkout tf-k8s-ci
@@ -123,8 +129,8 @@ jobs:
       - name: Build and push image
         uses: docker/build-push-action@v7
         with:
-          context: ./apps/${{ matrix.app }}
-          file: ./apps/${{ matrix.app }}/Dockerfile
+          context: ${{ matrix.context }}
+          file: ${{ matrix.context }}/Dockerfile
           push: true
           tags: |
             ${{ steps.image.outputs.sha_image }}
