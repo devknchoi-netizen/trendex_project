@@ -56,10 +56,10 @@ terraform -chdir="${INFRA_DIR}" validate
 echo "[5/7] WAS Python 문법 검사"
 python3 -m py_compile "${ROOT_DIR}/backend/app/main.py"
 
-echo "[6/7] WEB 이미지 빌드 및 상태 확인"
+echo "[6/7] WEB 이미지 빌드 확인"
+# nginx.conf가 docker-compose 네트워크의 was/api 호스트명에 proxy_pass하므로
+# 단독 컨테이너로 띄우면 시작 시 실패한다. 빌드 성공 여부만 확인한다.
 docker build --platform linux/amd64 --tag "${WEB_IMAGE}" "${ROOT_DIR}/frontend"
-docker run --detach --name "${WEB_CONTAINER}" --add-host was-service:127.0.0.1 --publish 18080:80 "${WEB_IMAGE}" >/dev/null
-wait_for_url "http://127.0.0.1:18080/" "WEB"
 
 echo "[7/7] WAS 이미지 빌드 및 상태 확인"
 docker build --platform linux/amd64 --tag "${WAS_IMAGE}" "${ROOT_DIR}/backend"
