@@ -5,6 +5,7 @@ resources:
   - namespace.yaml
   - ingress-class-params.yaml
   - ingress-class.yaml
+  - was-serviceaccount.yaml
   - was-deployment.yaml
   - was-service.yaml
   - was-hpa.yaml
