@@ -222,3 +222,31 @@ __marimo__/
 kis_token.json
 /token/
 CLAUDE.md
+
+# Terraform
+
+.terraform/
+.terraform copy/
+
+*.tfstate
+
+*.tfstate.*
+
+crash.log
+
+override.tf
+
+override.tf.json
+
+terraform.rc
+
+# terraform.tfvars
+
+# .terraform.lock.hcl
+
+**/.terraform/
+**/.terraform copy/
+.terraform copy/
+*.tfstate
+*.tfstate.backup
+crash.log
