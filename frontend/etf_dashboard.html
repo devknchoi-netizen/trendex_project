@@ -474,10 +474,14 @@ async function loadIndex(name){
   }catch(e){ console.warn('지수 조회 실패', name, e); }
 }
 (async function refreshAllIndexes(){
-  await Promise.all([
-    ...Object.keys(INDEX_API_CODE).map(loadIndex),
-    loadIndexSeries('KOSPI'), loadIndexSeries('KOSDAQ'),   // 실제 분봉 — 국내만 지원
-  ]);
+  // 동시에(Promise.all) 쏘면 was replica 2개에 나눠 들어가면서 같은 KIS 앱키의
+  // 초당 호출 제한(TPS)에 걸려 일부 지수가 계속 실패했다. 순차 호출로 바꿔서
+  // 요청 간격을 자연히 벌린다 — 백엔드 쪽 재시도/스로틀과 함께 이중 방지.
+  for (const name of Object.keys(INDEX_API_CODE)) {
+    await loadIndex(name);
+  }
+  await loadIndexSeries('KOSPI');
+  await loadIndexSeries('KOSDAQ');   // 실제 분봉 — 국내만 지원
   renderIndexList();
   selectIndex(document.querySelector('.idxname').textContent || 'KOSPI');
 })();
