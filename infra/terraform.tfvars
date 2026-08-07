@@ -18,8 +18,8 @@ db_allocated_storage = 20
 # ------------------------------------------------------------
 enable_github_actions_ci = true
 github_owner             = "josiah113366-sketch" # 팀 저장소 소유주명
-github_ci_repository     = "trendex-dashboard"   # 팀 저장소 이름 (monorepo, feature/infra 브랜치)
-github_ci_branch         = "feature/infra"       # 어던 브런치에서만 ECR push를 위한 인증 허가할것인가
+github_ci_repository     = "trendex-dashboard"   # 팀 저장소 이름 (monorepo, feature/infra-ci 브랜치)
+github_ci_branch         = "feature/infra-ci"       # 어던 브런치에서만 ECR push를 위한 인증 허가할것인가
 # 최초라면 true, 만약 1번 이상 수행 => aws내 iam 본인 계정에 등록되어있다면 false로 설정
 # (현재 AWS 계정에 token.actions.githubusercontent.com OIDC provider가 없어서 true로 설정)
 create_github_oidc_provider = true

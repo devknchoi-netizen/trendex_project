@@ -2,14 +2,14 @@ name: Application CI
 
 on:
   pull_request:
-    branches: [main, feature/infra]
+    branches: [main, feature/infra-ci]
     paths:
       - "apps/**"
       - "infra/**"
       - "scripts/ci/**"
       - ".github/workflows/ci.yml"
   push:
-    branches: [main, feature/infra]
+    branches: [main, feature/infra-ci]
     paths:
       - "apps/**"
       - "infra/**"
