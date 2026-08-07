@@ -5,6 +5,9 @@ class Settings(BaseSettings):
     # 한국투자증권(KIS) Open API
     kis_app_key: str = ""
     kis_app_secret: str = ""
+    # 보조 키(선택) — 주 키가 막히면(토큰 발급 실패 등) 자동으로 이 키로 전환한다.
+    kis_app_key_2: str = ""
+    kis_app_secret_2: str = ""
     kis_base_url: str = "https://openapi.koreainvestment.com:9443"
 
     # AWS Bedrock (시장 요약 생성)
