@@ -73,6 +73,7 @@ def main() -> int:
         "infra/ecr.tf",
         "frontend/Dockerfile",
         "backend/Dockerfile",
+        "api/Dockerfile",
         "setup-ci.sh",
         "setup-ci.bat",
         "validate-ci.sh",

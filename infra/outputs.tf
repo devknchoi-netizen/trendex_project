@@ -42,6 +42,10 @@ output "was_ecr_repository_url" {
   value = aws_ecr_repository.was.repository_url
 }
 
+output "api_ecr_repository_url" {
+  value = aws_ecr_repository.api.repository_url
+}
+
 output "rds_endpoint" {
   value = aws_db_instance.mysql.address
 }
@@ -71,6 +75,11 @@ output "web_ecr_repository_name" {
 output "was_ecr_repository_name" {
   description = "GitHub Actions 변수에 등록할 WAS ECR Repository 이름"
   value       = aws_ecr_repository.was.name
+}
+
+output "api_ecr_repository_name" {
+  description = "GitHub Actions 변수에 등록할 API ECR Repository 이름"
+  value       = aws_ecr_repository.api.name
 }
 
 output "github_actions_ci_role_arn" {

@@ -54,7 +54,10 @@ data "aws_iam_policy_document" "was_bedrock_invoke" {
     effect  = "Allow"
     actions = ["bedrock:InvokeModel"]
     resources = [
-      "arn:aws:bedrock:${var.aws_region}::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0"
+      # Haiku 4.5는 on-demand 직접 호출이 안 되고 inference profile을 통해서만 호출 가능.
+      # global 프로필이 여러 리전 중 아무 곳으로나 라우팅할 수 있어 foundation-model도 와일드카드로 허용.
+      "arn:aws:bedrock:${var.aws_region}:${data.aws_caller_identity.current.account_id}:inference-profile/global.anthropic.claude-haiku-4-5-20251001-v1:0",
+      "arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-4-5-20251001-v1:0",
     ]
   }
 }

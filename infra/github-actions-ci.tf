@@ -108,7 +108,8 @@ data "aws_iam_policy_document" "github_actions_ci" {
     ]
     resources = [
       aws_ecr_repository.web.arn,
-      aws_ecr_repository.was.arn
+      aws_ecr_repository.was.arn,
+      aws_ecr_repository.api.arn
     ]
   }
 }

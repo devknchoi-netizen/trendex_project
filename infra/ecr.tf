@@ -44,6 +44,25 @@ resource "aws_ecr_repository" "was" {
 }
 
 # ────────────────────────────────────────────────
+# API ECR 저장소 (김태원님 담당 — etf 테이블 조회 WAS)
+# ────────────────────────────────────────────────
+resource "aws_ecr_repository" "api" {
+  name = "${local.cluster_name}/api"
+
+  image_tag_mutability = "MUTABLE"
+
+  force_delete = true
+
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+
+  tags = {
+    Name = "${local.cluster_name}-ecr-api-repo"
+  }
+}
+
+# ────────────────────────────────────────────────
 # ECR 저장소관련 Lifecycle Policy
 # ────────────────────────────────────────────────
 # 1. 위에서 생성한 저장소 한 묶음 구성
@@ -51,6 +70,7 @@ locals {
   ecr_repositories = {
     web = aws_ecr_repository.web.name
     was = aws_ecr_repository.was.name
+    api = aws_ecr_repository.api.name
   }
 }
 # 2. 정책 : 태그와 상관없이 최근 push된 이미지 10개만 유지,
