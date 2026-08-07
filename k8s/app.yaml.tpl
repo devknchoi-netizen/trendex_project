@@ -86,6 +86,10 @@ kind: Service
 metadata:
   name: was-service
   namespace: ${APP_NAMESPACE}
+  labels:
+    app: was
+    # Prometheus ServiceMonitor가 실제 운영 WAS Service만 선택하도록 사용하는 라벨
+    monitoring: enabled
 spec:
   selector:
     app: was
