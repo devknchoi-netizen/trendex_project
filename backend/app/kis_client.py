@@ -1,4 +1,5 @@
 import datetime
+import threading
 import time
 
 import requests
@@ -53,29 +54,47 @@ def get_access_token(force: bool = False) -> tuple[str, int]:
     raise last_exc
 
 
-# 해외지수 5종을 한꺼번에(Promise.all) 요청하면 KIS 쪽에서 간헐적으로 500을
-# 뱉는다 — 우리 쪽 문제가 아니라 KIS 서버의 순간 부하/TPS 이슈로 보이며,
-# 잠깐 쉬었다 재시도하면 대부분 성공한다.
-_TRANSIENT_RETRY_DELAYS = (0.3, 0.8)
+# 해외지수 5종을 프론트에서 한꺼번에(Promise.all) 요청하면 같은 앱키로 짧은
+# 시간에 여러 건이 몰려 KIS의 초당 호출 제한(TPS)에 걸려 500이 난다.
+# 재시도만으론 부족해서, 이 프로세스 안에서 나가는 모든 KIS 호출 사이에
+# 최소 간격을 강제하는 락을 둔다 — pod 1개당 처리량은 줄지만 TPS 제한은 피한다.
+_MIN_CALL_INTERVAL = 0.35  # 초
+_rate_lock = threading.Lock()
+_last_call_at = 0.0
+
+
+def _throttle():
+    global _last_call_at
+    with _rate_lock:
+        wait = _last_call_at + _MIN_CALL_INTERVAL - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        _last_call_at = time.time()
+
+
+_TRANSIENT_RETRY_DELAYS = (0.5, 1.0, 2.0)
 
 
 def _call_with_failover(request_fn):
     """request_fn(token, appkey, appsecret) -> requests.Response.
        401/403(키/토큰 거부)이면 다음 키로 전환해 재시도하고,
-       5xx(KIS 서버 쪽 일시적 오류)면 짧게 대기 후 재시도한다."""
+       5xx(TPS 초과 등 KIS 서버 쪽 일시적 오류)면 대기 후 재시도한다."""
     token, idx = get_access_token()
     appkey, appsecret = _KEY_SETS[idx]
+    _throttle()
     res = request_fn(token, appkey, appsecret)
 
     if res.status_code in (401, 403) and len(_KEY_SETS) > 1:
         token, idx = get_access_token(force=True)
         appkey, appsecret = _KEY_SETS[idx]
+        _throttle()
         res = request_fn(token, appkey, appsecret)
 
     for delay in _TRANSIENT_RETRY_DELAYS:
         if res.status_code < 500:
             break
         time.sleep(delay)
+        _throttle()
         res = request_fn(token, appkey, appsecret)
 
     res.raise_for_status()
