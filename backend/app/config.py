@@ -8,10 +8,10 @@ class Settings(BaseSettings):
     kis_base_url: str = "https://openapi.koreainvestment.com:9443"
 
     # AWS Bedrock (시장 요약 생성)
-    # cross-region inference profile(apac.*)은 ap-northeast-3 등 계정 정책상 막힌 리전으로도
-    # 라우팅되어 AccessDenied가 남 -> 단일 리전에서 on-demand 지원되는 모델을 직접 지정.
+    # Haiku 4.5는 on-demand 직접 호출을 지원하지 않고 inference profile로만 호출 가능
+    # (apac.* 리전 한정 프로필은 아예 없고, global 프로필만 제공됨).
     aws_region: str = "ap-southeast-1"
-    bedrock_model_id: str = "anthropic.claude-haiku-4-5-20251001-v1:0"
+    bedrock_model_id: str = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
 
     # 국내 지수 분봉 히스토리 — 김태원님의 MySQL(etf DB)에 index_history 테이블만 추가해서 공유
     db_host: str = "db"
