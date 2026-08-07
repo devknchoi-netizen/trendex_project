@@ -12,7 +12,7 @@ commonLabels:
 images:
 - name: WAS_IMAGE
   newName: 827913617635.dkr.ecr.ap-southeast-1.amazonaws.com/trendx2-eks-auto-dev/was
-  newTag: afd2daf7ef2f
+  newTag: 0428f78ba639
 - name: WEB_IMAGE
   newName: 827913617635.dkr.ecr.ap-southeast-1.amazonaws.com/trendx2-eks-auto-dev/web
-  newTag: afd2daf7ef2f
+  newTag: 0428f78ba639
