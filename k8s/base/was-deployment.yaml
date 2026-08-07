@@ -55,6 +55,8 @@ spec:
           envFrom:
             - secretRef:
                 name: rds-secret
+            - secretRef:
+                name: kis-secret
 
           readinessProbe:
             httpGet:

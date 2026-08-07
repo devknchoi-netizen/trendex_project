@@ -30,6 +30,8 @@ spec:
     ignore:
       - kind: Secret
         name: rds-secret
+      - kind: Secret
+        name: kis-secret
       - kind: ServiceAccount
         name: default
       - kind: ConfigMap
