@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CI_INFRA_DIR="${1:-${CI_INFRA_DIR:-${ROOT_DIR}/../tf-k8s-ci/infra}}"
+CI_INFRA_DIR="${1:-${CI_INFRA_DIR:-${ROOT_DIR}/../1st_mini_pjt/infra}}"
 IMAGE_TAG="${2:-${INITIAL_IMAGE_TAG:-dev-latest}}"
 OVERLAY_FILE="${ROOT_DIR}/k8s/overlays/dev/kustomization.yaml"
 
