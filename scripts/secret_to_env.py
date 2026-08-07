@@ -30,7 +30,10 @@ def main() -> None:
         "DB_PORT": args.db_port,
         "DB_NAME": args.db_name,
         "DB_USER": str(username),
+        # DB_PASSWORD: 코스 템플릿 관례. DB_PASS: was 앱(backend/app/config.py)이
+        # pydantic-settings로 읽는 실제 필드명 — 둘 다 채워야 was가 DB에 붙는다.
         "DB_PASSWORD": str(password),
+        "DB_PASS": str(password),
     }
 
     for key, value in values.items():
