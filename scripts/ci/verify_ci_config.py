@@ -100,7 +100,7 @@ def main() -> int:
             "AWS OIDC 인증 Action": "aws-actions/configure-aws-credentials@",
             "Amazon ECR 로그인 Action": "aws-actions/amazon-ecr-login@",
             "Docker Build/Push Action": "docker/build-push-action@",
-            "WEB/WAS Matrix": "app: [web, was]",
+            "WEB/WAS Matrix": "- app: was",
         }
         for description, marker in workflow_markers.items():
             if marker not in workflow_text:
