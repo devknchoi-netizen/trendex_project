@@ -220,3 +220,6 @@ __marimo__/
 # --- 프로젝트 전용 (KIS 토큰 등) ---
 kis_token.json
 /token/
+
+# KRX 로그인 세션 (민감)
+krx/profile/
