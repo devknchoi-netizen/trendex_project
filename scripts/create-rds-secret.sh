@@ -2,7 +2,7 @@
 set -Eeuo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-CI_INFRA_DIR="${1:-${CI_INFRA_DIR:-${ROOT_DIR}/../1st_mini_pjt/infra}}"
+CI_INFRA_DIR="${1:-${CI_INFRA_DIR:-${ROOT_DIR}/../ci/infra}}"
 APP_NAMESPACE="${APP_NAMESPACE:-trendx2}"
 
 for command_name in terraform aws kubectl python3; do

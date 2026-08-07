@@ -8,7 +8,7 @@ if "%~1"=="" (
   if defined CI_INFRA_DIR (
     set "CI_INFRA_DIR=%CI_INFRA_DIR%"
   ) else (
-    set "CI_INFRA_DIR=%ROOT_DIR%\..\1st_mini_pjt\infra"
+    set "CI_INFRA_DIR=%ROOT_DIR%\..\ci\infra"
   )
 ) else (
   set "CI_INFRA_DIR=%~1"
