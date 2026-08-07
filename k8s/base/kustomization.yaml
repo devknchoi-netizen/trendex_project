@@ -10,6 +10,10 @@ resources:
   - was-service.yaml
   - was-hpa.yaml
   - was-pdb.yaml
+  - api-deployment.yaml
+  - api-service.yaml
+  - api-hpa.yaml
+  - api-pdb.yaml
   - web-deployment.yaml
   - web-service.yaml
   - web-hpa.yaml
