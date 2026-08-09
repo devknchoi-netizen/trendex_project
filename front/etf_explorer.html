@@ -186,7 +186,8 @@
 
 <script>
 /* ================= DATA ================= */
-// 정적 폴백값(API 실패 시 사용) — 성공 시 loadStockData()가 덮어씀
+// 정적 폴백값 — 렌더 뼈대용(차트 헬퍼가 참조). 화면 표시값은 API 성공 시에만 씀
+let _stockLoaded = false;   // /api/stock-class 로드 성공 여부 (실패 시 '로딩 중' 안내 표시)
 let SECTORS=[
   {n:'반도체',c:-6.8},{n:'2차전지',c:-5.2},{n:'자동차',c:-3.3},{n:'바이오',c:-4.6},
   {n:'금융',c:-1.4},{n:'조선',c:-3.0},{n:'방산',c:-1.8},{n:'인터넷',c:-2.5},{n:'화학',c:0.6},
@@ -212,7 +213,8 @@ async function loadStockData(){
     SECTORS = sc.items.map(d=>({n:d.name,c:d.change}));
     SIZES   = sz.items.map(d=>({n:d.name,c:d.change}));
     STOCKS  = st.items.map(d=>({n:shortIdx(d.name),c:d.change}));
-  }catch(e){ /* API 미연결(file:// 등) → 정적 폴백 그대로 */ }
+    _stockLoaded = true;
+  }catch(e){ _stockLoaded = false; /* API 미연결(file:// 등) → 가짜값 대신 안내 표시 */ }
 }
 
 /* ================= Plotly 차트 헬퍼 ================= */
@@ -510,7 +512,8 @@ Object.keys(TYPEOF).forEach(k=>{const b=document.createElement('button');b.class
 function renderCls(){
   document.querySelectorAll('#clsTabs .tab').forEach(b=>b.classList.toggle('active',b.dataset.k===selCls));
   const el=document.getElementById('clsContent'); el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade');
-  if(selCls==='지역별') el.innerHTML=mapHTML();                                     // 지도(SVG) 유지
+  if(!_stockLoaded) el.innerHTML='<div class="sub" style="padding:40px 24px;text-align:center;line-height:1.7;color:#8a90a2;">데이터를 불러오는 중입니다…<br>연결이 안 되면 <b>http://localhost:8080</b> 에서 열어주세요.</div>';
+  else if(selCls==='지역별') el.innerHTML=mapHTML();                                // 지도(SVG) 유지
   else if(selCls==='업종별') renderSectorView();   // 막대/트리맵 토글
   else if(selCls==='규모별') renderBarChart(el, SIZES,   {caption:'규모를 클릭하면 해당 ETF만 필터링됩니다.', clickable:true, pickType:'size'});
   else renderBarChart(el, STOCKS, {caption:'종목을 클릭하면 해당 ETF만 필터링됩니다.', clickable:true, pickType:'stock'});
@@ -579,7 +582,7 @@ const levLabel=t=>({x2:'레버리지','-1':'인버스','-2':'인버스2X'})[t] |
 // 종목 클릭 → 선택 반전 표시 후 살짝 지연하여 상세로 이동
 function goDetail(el){
   el.classList.add('picked');
-  setTimeout(()=>{ location.href='etf_detail.html?name='+encodeURIComponent(el.dataset.name); }, 280);
+  setTimeout(()=>{ location.href='etf_detail.html?name='+encodeURIComponent(el.dataset.name)+'&code='+encodeURIComponent(el.dataset.code||''); }, 280);
 }
 
 function v(id){return document.getElementById(id).value;}
@@ -591,7 +594,7 @@ function etfRowHtml(x, i){
   const diff=Math.abs(Number(x.대비)).toLocaleString();
   const cls=up?'up-c':'down-c';
   const lev=(x.추적배수 && x.추적배수!=='x1')?`<span class="lev">${levLabel(x.추적배수)}</span>`:'';
-  return `<div class="listrow" data-name="${x.종목명}" onclick="goDetail(this)">
+  return `<div class="listrow" data-name="${x.종목명}" data-code="${x.종목코드||''}" onclick="goDetail(this)">
     <div class="l"><div class="rk${i===0?' top':''}">${i+1}</div>
       <div><div class="t">${x.종목명}${lev}</div><div class="s">${x.운용사}</div></div></div>
     <div class="r"><div class="p ${cls}">${price}</div>

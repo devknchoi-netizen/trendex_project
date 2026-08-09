@@ -178,6 +178,12 @@
     </div>
   </div>
 
+  <!-- ===== AI 시장 요약 (Bedrock 배치 결과) ===== -->
+  <div class="card" style="margin-bottom:22px;">
+    <h2>AI 시장 요약</h2>
+    <p id="marketSummary" style="margin-top:12px;color:var(--muted);line-height:1.6;">불러오는 중...</p>
+  </div>
+
   <!-- ===== MIDDLE: 3 columns ===== -->
   <div class="grid3">
     <!-- 투자자별 매매동향 (ETF) -->
@@ -185,11 +191,7 @@
       <h2>투자자별 매매동향 <span style="font-size:13px;color:var(--muted);font-weight:700;">· ETF</span></h2>
       <table class="tradetbl">
         <thead><tr><th>구분</th><th>매도</th><th>매수</th><th>순매수</th></tr></thead>
-        <tbody>
-          <tr><td>기관</td><td>3,842</td><td>4,517</td><td class="up-c">+675</td></tr>
-          <tr><td>외국인</td><td>5,109</td><td>4,231</td><td class="down-c">-878</td></tr>
-          <tr><td>개인</td><td>2,987</td><td>3,190</td><td class="up-c">+203</td></tr>
-        </tbody>
+        <tbody id="tradeBody"><!-- JS가 /api/v1/investor 로 채움 --></tbody>
       </table>
       <div style="font-size:11px;color:var(--muted);margin-top:12px;text-align:right;">단위 : 십억원 · ETF 전체 · 20분 지연</div>
     </div>
@@ -249,10 +251,28 @@ const MARKETS={
   ]
 };
 let curAsset='주식';
+/* 세계지도 국가 위치 (등락률 값은 DB /api/region-returns 에서) */
+const REGION_POS = {
+  '미국':{x:178,y:92}, '유럽':{x:330,y:72}, '한국':{x:548,y:80}, '중국':{x:500,y:120},
+  '일본':{x:585,y:104}, '인도':{x:459,y:130}, '브라질':{x:236,y:205},
+  '호주':{x:585,y:222}, '영국':{x:312,y:62}, '독일':{x:345,y:82},
+};
+let REGION_DATA = {};   // {국가: 등락률} — /api/region-returns 결과
+async function loadRegions(){
+  try{
+    const res = await fetch('/api/region-returns');
+    if(res.ok) REGION_DATA = await res.json();
+  }catch(e){ console.warn('지역 등락률 조회 실패', e); }
+  renderMarkers();
+}
 function renderMarkers(){
   const g=document.getElementById('markers');
+  // DB값이 있으면 국가명→위치 매칭해서 그리고, 없으면(조회 실패) 하드코딩 폴백
+  const list = Object.keys(REGION_DATA).length
+    ? Object.entries(REGION_DATA).filter(([n])=>REGION_POS[n]).map(([n,c])=>({n, c, ...REGION_POS[n]}))
+    : MARKETS['주식'];
   let s='';
-  MARKETS[curAsset].forEach(m=>{
+  list.forEach(m=>{
     const up=m.c>=0, col=up?'#e2504e':'#4b7fd6';
     const w=Math.max(50,m.n.length*11+30);
     const txt=(up?'▲':'▼')+' '+Math.abs(m.c).toFixed(2)+'%';
@@ -292,7 +312,7 @@ function setAsset(a,btn){
   document.getElementById('bondchart').style.display = stock?'none':'';
   if(stock) renderMarkers(); else renderBondChart();
 }
-renderMarkers();
+loadRegions();
 
 /* ===== ETF 랭킹 (실데이터 API) ===== */
 let rankBy='updown';
@@ -405,7 +425,16 @@ const INDEX={
   '중국상해종합':     {price:3088.42,   chg:0.62},
 };
 const fmtIdx=v=>v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-// 장중 시계열(임시 생성) — price/chg 기반 결정적 난수
+// 장중 시계열 — 국내 지수(KOSPI/KOSDAQ)는 KIS 실제 분봉(/api/v1/index/series), 그 외는 임시 생성(price/chg 기반 결정적 난수)
+const REAL_SERIES={};
+async function loadIndexSeries(name){
+  try{
+    const res = await fetch(`/api/v1/index/series?code=${name}`);
+    if(!res.ok) return;
+    const d = await res.json();
+    if(d.points && d.points.length) REAL_SERIES[name]=d.points;
+  }catch(e){ console.warn('분봉 조회 실패', name, e); }
+}
 function seeded(seed){let s=seed%2147483647; if(s<=0)s+=2147483646; return ()=>(s=s*16807%2147483647)/2147483647;}
 function genSeries(price,chg){
   const rnd=seeded(Math.round(Math.abs(price)*100)+Math.round(chg*137)+7);
@@ -413,25 +442,64 @@ function genSeries(price,chg){
   for(let i=0;i<n;i++){ const t=i/(n-1); pts.push(prev+(price-prev)*t+(rnd()-0.5)*Math.abs(price-prev)*0.9); }
   pts[0]=prev; pts[n-1]=price; return pts;
 }
+// 지수 차트 — Plotly (미로드 시 아래 SVG 폴백)
 function renderIndexChart(name){
+  const box=document.getElementById('idxChart');
+  if(typeof Plotly==='undefined'){ renderIndexChartSVG(name); return; }
   const d=INDEX[name], hasStat=(name==='KOSPI'||name==='KOSDAQ');
-  const W=340, H=hasStat?130:186, ser=genSeries(d.price,d.chg);
+  const real=REAL_SERIES[name];
+  const ser = real ? real.map(p=>p.price) : genSeries(d.price,d.chg);
+  const times = real ? real.map(p=>p.time) : null;
+  const H=hasStat?130:186, up=d.chg>=0, col=up?'#e2504e':'#4b7fd6';
+  const prev=real ? ser[0] : d.price/(1+d.chg/100);
+  const lo=Math.min(...ser,prev), hi=Math.max(...ser,prev), sp=(hi-lo)||Math.abs(hi)*0.01||1;
+  const n=ser.length, x=ser.map((_,i)=>i);
+  const tickIdx=[0, Math.round((n-1)*0.36), Math.round((n-1)*0.63), n-1];
+  const tickText = times ? tickIdx.map(i=>times[i]) : ['09:00','11:00','13:00','15:00'];
+  const trace={
+    x, y:ser, type:'scatter', mode:'lines',
+    line:{color:col, width:2, shape:'linear'},
+    fill:'tozeroy', fillcolor: up?'rgba(226,80,78,.10)':'rgba(75,127,214,.10)',
+    hovertemplate:'<b>%{y:,.2f}</b><extra></extra>',
+  };
+  const layout={
+    height:H-10, margin:{l:40,r:8,t:8,b:18},
+    paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)',
+    showlegend:false, hovermode:'x',
+    font:{family:"'Apple SD Gothic Neo',sans-serif"},
+    xaxis:{ tickmode:'array', tickvals:tickIdx, ticktext:tickText,
+            tickfont:{size:9,color:'#9aa2b5'}, showgrid:false, zeroline:false, showline:false, fixedrange:true },
+    yaxis:{ range:[lo-sp*0.2, hi+sp*0.2], tickformat: hi>=1000?',.0f':',.2f',
+            tickfont:{size:9,color:'#9aa2b5'}, nticks:3, showgrid:false, zeroline:false, fixedrange:true },
+    shapes:[{ type:'line', xref:'paper', x0:0, x1:1, y0:prev, y1:prev,
+              line:{color:'#cdd6e8', width:1, dash:'dot'} }],   // 전일 종가 기준선
+  };
+  Plotly.react(box, [trace], layout, {displayModeBar:false, responsive:true});
+}
+// Plotly 미로드 시 폴백 — 기존 손그림 SVG
+function renderIndexChartSVG(name){
+  const d=INDEX[name], hasStat=(name==='KOSPI'||name==='KOSDAQ');
+  const real=REAL_SERIES[name];
+  const ser = real ? real.map(p=>p.price) : genSeries(d.price,d.chg);
+  const times = real ? real.map(p=>p.time) : null;
+  const W=340, H=hasStat?130:186;
   const lo=Math.min(...ser), hi=Math.max(...ser), sp=(hi-lo)||Math.abs(hi)*0.01||1;
   const min=lo-sp*0.2, max=hi+sp*0.2, L=34,R=8,T=14,B=18;
   const px=i=>L+i/(ser.length-1)*(W-L-R), py=v=>T+(1-(v-min)/(max-min))*(H-T-B);
-  const prev=d.price/(1+d.chg/100), up=d.chg>=0, col=up?'#e2504e':'#4b7fd6';
+  const prev=real ? ser[0] : d.price/(1+d.chg/100), up=d.chg>=0, col=up?'#e2504e':'#4b7fd6';
   const poly=ser.map((v,i)=>`${px(i).toFixed(1)},${py(v).toFixed(1)}`).join(' ');
   const fy=v=>v.toLocaleString('en-US',{maximumFractionDigits:v>=1000?0:2});
+  const n=ser.length;
+  const labelIdx=[0, Math.round((n-1)*0.36), Math.round((n-1)*0.63), n-1];
+  const labelText = i => times ? times[i] : ['09:00','11:00','13:00','15:00'][labelIdx.indexOf(i)];
+  const labels = labelIdx.map(i=>`<text x="${(px(i)-(i===0?4:i===n-1?24:0)).toFixed(0)}" y="${H-2}">${labelText(i)}</text>`).join('');
   document.getElementById('idxChart').innerHTML=`<svg viewBox="0 0 ${W} ${H}" width="100%" height="${H-10}">
     <line x1="${L}" y1="${py(prev).toFixed(1)}" x2="${W-R}" y2="${py(prev).toFixed(1)}" stroke="#cdd6e8" stroke-dasharray="3 3"/>
     <text x="2" y="${T+4}" font-size="9" fill="#9aa2b5">${fy(max)}</text>
     <text x="2" y="${(T+(H-T-B)/2+3).toFixed(0)}" font-size="9" fill="#9aa2b5">${fy((min+max)/2)}</text>
     <text x="2" y="${(H-B+2).toFixed(0)}" font-size="9" fill="#9aa2b5">${fy(min)}</text>
     <polyline fill="none" stroke="${col}" stroke-width="2" points="${poly}"/>
-    <g font-size="9" fill="#9aa2b5">
-      <text x="${L-4}" y="${H-2}">09:00</text><text x="${(W*0.36).toFixed(0)}" y="${H-2}">11:00</text>
-      <text x="${(W*0.63).toFixed(0)}" y="${H-2}">13:00</text><text x="${W-28}" y="${H-2}">15:00</text>
-    </g></svg>`;
+    <g font-size="9" fill="#9aa2b5">${labels}</g></svg>`;
 }
 function selectIndex(name){
   const d=INDEX[name]; if(!d) return;
@@ -461,6 +529,64 @@ function renderIndexList(){
 renderIndexList();
 selectIndex('KOSPI');
 
+/* ===== 지수 실데이터 연동 (국내 + 해외, KIS Open API /api/v1/index) ===== */
+const INDEX_API_CODE = {
+  'KOSPI':'KOSPI', 'KOSDAQ':'KOSDAQ',
+  'DOW':'DOW', 'S&P500':'SP500', 'NASDAQ':'NASDAQ',
+  '필라델피아반도체':'SOX', '중국상해종합':'SHANGHAI',
+};
+async function loadIndex(name){
+  try{
+    const res = await fetch(`/api/v1/index?code=${INDEX_API_CODE[name]}`);
+    if(!res.ok) return;
+    const d = await res.json();
+    if(d.price == null) return;
+    INDEX[name] = {
+      price: parseFloat(d.price),
+      chg: parseFloat(d.change_rate),
+      statbar: INDEX[name].statbar,
+    };
+  }catch(e){ console.warn('지수 조회 실패', name, e); }
+}
+(async function refreshAllIndexes(){
+  await Promise.all([
+    ...Object.keys(INDEX_API_CODE).map(loadIndex),
+    loadIndexSeries('KOSPI'), loadIndexSeries('KOSDAQ'),   // 실제 분봉 — 국내만 지원
+  ]);
+  renderIndexList();
+  selectIndex(document.querySelector('.idxname').textContent || 'KOSPI');
+})();
+
+/* ===== AI 시장 요약(Bedrock, /api/v1/summary/latest) ===== */
+async function loadMarketSummary(){
+  const el = document.getElementById('marketSummary');
+  if(!el) return;
+  try{
+    const res = await fetch('/api/v1/summary/latest');
+    const d = await res.json();
+    el.textContent = res.ok ? d.summary_text : '아직 시장 요약이 준비되지 않았습니다.';
+  }catch(e){ el.textContent = '시장 요약을 불러오지 못했습니다.'; }
+}
+loadMarketSummary();
+
+/* ===== 투자자별 매매동향 (KIS, /api/v1/investor) ===== */
+async function loadTrade(){
+  const body = document.getElementById('tradeBody');
+  try{
+    const res = await fetch('/api/v1/investor?market=ETF');
+    if(!res.ok) throw new Error();
+    const data = await res.json();
+    body.innerHTML = (data.items||[]).map(tradeRow).join('');
+  }catch(e){ body.innerHTML = '<tr><td colspan="4" class="ipo-empty">불러오지 못했습니다</td></tr>'; }
+}
+function tradeRow(r){
+  const net=r.순매수, cls=net>=0?'up-c':'down-c', sign=net>0?'+':'';
+  const fmt=n=>Math.round(Number(n)/1000).toLocaleString();   // KIS 백만원 → 십억원(표 라벨과 일치)
+  return `<tr><td>${r.투자자}</td><td>${fmt(r.매도)}</td><td>${fmt(r.매수)}</td>`+
+         `<td class="${cls}">${sign}${fmt(net)}</td></tr>`;
+}
+loadTrade();
+
 /* ===== 공통 행 렌더 (신규상장 · ETF 랭킹 공용) =====
    좌: 번호 + 종목명(+추적배수 배지) + 운용사 / 우: 종가 + 대비(등락률%)
    추적배수는 '1배'(x1)가 아닌 것만 배지로 표시 */
@@ -468,7 +594,7 @@ function levLabel(t){return ({x2:'레버리지','-1':'인버스','-2':'인버스
 // 종목 클릭 → 선택 반전 표시 후 살짝 지연하여 상세로 이동
 function goDetail(el){
   el.classList.add('picked');
-  setTimeout(()=>{ location.href='etf_detail.html?name='+encodeURIComponent(el.dataset.name); }, 280);
+  setTimeout(()=>{ location.href='etf_detail.html?name='+encodeURIComponent(el.dataset.name)+'&code='+encodeURIComponent(el.dataset.code||''); }, 280);
 }
 function rowHtml(i, x){
   const chg  = parseFloat(x.등락률)||0, up = chg>=0;
@@ -476,7 +602,7 @@ function rowHtml(i, x){
   const diff = Math.abs(Number(x.대비)).toLocaleString();
   const cls  = up?'up-c':'down-c';
   const lev  = (x.추적배수 && x.추적배수!=='x1') ? `<span class="lev">${levLabel(x.추적배수)}</span>` : '';
-  return `<div class="listrow" data-name="${x.종목명}" style="cursor:pointer" onclick="goDetail(this)">
+  return `<div class="listrow" data-name="${x.종목명}" data-code="${x.종목코드||''}" style="cursor:pointer" onclick="goDetail(this)">
     <div class="l">
       <div class="rk${i===0?' top':''}">${i+1}</div>
       <div>
