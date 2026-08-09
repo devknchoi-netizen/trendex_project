@@ -33,4 +33,4 @@ class Settings(BaseSettings):
 
 settings = Settings()
 
-# 테스트2
+# argoCD 테스트
