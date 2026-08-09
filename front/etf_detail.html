@@ -183,7 +183,7 @@
 <script>
 /* ---------- helpers ---------- */
 function qname(){const m=new URLSearchParams(location.search).get('name');return m||'KODEX 200';}
-function qcode(){const m=new URLSearchParams(location.search).get('code');return (m&&/^\d{6}$/.test(m))?m:'069500';}  // 종목코드(6자리), 없으면 KODEX200
+function qcode(){const m=new URLSearchParams(location.search).get('code');return (m&&/^[0-9A-Za-z]{6}$/.test(m))?m:'069500';}  // 종목코드(6자리 영숫자, 예 069500·0195S0), 없으면 KODEX200
 function rng(seedStr){let s=7;for(const ch of seedStr)s=(s*31+ch.charCodeAt(0))%2147483647;
   return ()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x7fffffff;};}
 function chgFor(name){

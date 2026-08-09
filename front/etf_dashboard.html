@@ -58,10 +58,6 @@
   .chg{font-size:17px;font-weight:800;margin-top:8px;}
   .ts{color:var(--muted);font-size:12px;margin-top:4px;text-align:right;}
   .chartbox{background:#eef2fb;border-radius:12px;padding:12px 8px 6px;margin-top:12px;}
-  .statbar{display:flex;background:#eef1f7;border-radius:10px;margin-top:12px;overflow:hidden;}
-  .statbar div{flex:1;text-align:center;padding:9px 4px;font-size:12px;color:#6b7183;border-right:1px solid #dfe3ee;}
-  .statbar div:last-child{border-right:none;}
-  .statbar b{display:block;font-size:14px;margin-top:3px;}
   .idxlist{border-left:1px solid var(--line);}
   .idxrow{display:flex;justify-content:space-between;align-items:center;
     padding:10.5px 6px 10.5px 16px;border-bottom:1px solid var(--line);font-size:14px;}
@@ -145,7 +141,6 @@
         <div class="bignum">5,663.24</div>
         <div class="chg down-c">▼ 359.88 (-5.98%)</div>
         <div class="chartbox" id="idxChart"></div>
-        <div class="statbar" id="idxStat"></div>
       </div>
 
       <div class="idxlist">
@@ -413,11 +408,10 @@ loadTreemap('sector');   // 테마별(업종)만 표시
 
 function goStep(name){alert('▶ 다음 단계로 이동: '+name+'\n\n(프로토타입 — 실제 화면 전환은 다음 step에서 연결)');}
 
-/* ===== 지수 (클릭 시 해당 지수 차트 표시) =====
-   상한가~하한가(statbar)는 KOSPI/KOSDAQ만. 그 외엔 숨기고 차트를 확대. */
+/* ===== 지수 (클릭 시 해당 지수 차트 표시) — 초기 폴백값, 실데이터 로드 시 덮어씀 ===== */
 const INDEX={
-  'KOSPI':          {price:5663.24,  chg:-5.98, statbar:{upl:0,up:41,flat:3,down:856,downl:0}},
-  'KOSDAQ':         {price:662.68,   chg:-6.12, statbar:{upl:0,up:120,flat:8,down:1451,downl:2}},
+  'KOSPI':          {price:5663.24,  chg:-5.98},
+  'KOSDAQ':         {price:662.68,   chg:-6.12},
   'DOW':            {price:41208.30, chg:-1.84},
   'S&P500':         {price:5472.10,  chg:-2.11},
   'NASDAQ':         {price:17344.60, chg:-2.73},
@@ -446,11 +440,11 @@ function genSeries(price,chg){
 function renderIndexChart(name){
   const box=document.getElementById('idxChart');
   if(typeof Plotly==='undefined'){ renderIndexChartSVG(name); return; }
-  const d=INDEX[name], hasStat=(name==='KOSPI'||name==='KOSDAQ');
+  const d=INDEX[name];
   const real=REAL_SERIES[name];
   const ser = real ? real.map(p=>p.price) : genSeries(d.price,d.chg);
   const times = real ? real.map(p=>p.time) : null;
-  const H=hasStat?130:186, up=d.chg>=0, col=up?'#e2504e':'#4b7fd6';
+  const H=186, up=d.chg>=0, col=up?'#e2504e':'#4b7fd6';
   const prev=real ? ser[0] : d.price/(1+d.chg/100);
   const lo=Math.min(...ser,prev), hi=Math.max(...ser,prev), sp=(hi-lo)||Math.abs(hi)*0.01||1;
   const n=ser.length, x=ser.map((_,i)=>i);
@@ -478,11 +472,11 @@ function renderIndexChart(name){
 }
 // Plotly 미로드 시 폴백 — 기존 손그림 SVG
 function renderIndexChartSVG(name){
-  const d=INDEX[name], hasStat=(name==='KOSPI'||name==='KOSDAQ');
+  const d=INDEX[name];
   const real=REAL_SERIES[name];
   const ser = real ? real.map(p=>p.price) : genSeries(d.price,d.chg);
   const times = real ? real.map(p=>p.time) : null;
-  const W=340, H=hasStat?130:186;
+  const W=340, H=186;
   const lo=Math.min(...ser), hi=Math.max(...ser), sp=(hi-lo)||Math.abs(hi)*0.01||1;
   const min=lo-sp*0.2, max=hi+sp*0.2, L=34,R=8,T=14,B=18;
   const px=i=>L+i/(ser.length-1)*(W-L-R), py=v=>T+(1-(v-min)/(max-min))*(H-T-B);
@@ -510,11 +504,6 @@ function selectIndex(name){
   const c=document.querySelector('.chg');
   c.className='chg '+(up?'up-c':'down-c');
   c.textContent=`${up?'▲':'▼'} ${chgAbs.toLocaleString('en-US',{maximumFractionDigits:2})} (${up?'+':''}${d.chg.toFixed(2)}%)`;
-  const sb=document.getElementById('idxStat'), hasStat=(name==='KOSPI'||name==='KOSDAQ');
-  sb.style.display=hasStat?'':'none';
-  if(hasStat){ const st=d.statbar;
-    sb.innerHTML=`<div>상한가<b class="up-c">↑ ${st.upl}</b></div><div>상승<b class="up-c">▲ ${st.up}</b></div>`+
-      `<div>보합<b>${st.flat}</b></div><div>하락<b class="down-c">▼ ${st.down}</b></div><div>하한가<b class="down-c">↓ ${st.downl}</b></div>`; }
   renderIndexChart(name);
 }
 function renderIndexList(){
@@ -544,7 +533,6 @@ async function loadIndex(name){
     INDEX[name] = {
       price: parseFloat(d.price),
       chg: parseFloat(d.change_rate),
-      statbar: INDEX[name].statbar,
     };
   }catch(e){ console.warn('지수 조회 실패', name, e); }
 }
@@ -592,10 +580,16 @@ loadTrade();
    추적배수는 '1배'(x1)가 아닌 것만 배지로 표시 */
 function levLabel(t){return ({x2:'레버리지','-1':'인버스','-2':'인버스2X'})[t] || t;}
 // 종목 클릭 → 선택 반전 표시 후 살짝 지연하여 상세로 이동
+function clearPicked(){ document.querySelectorAll('.listrow.picked').forEach(r=>r.classList.remove('picked')); }
 function goDetail(el){
+  clearPicked();                 // 다른 종목 선택 시 기존 선택 해제 (단일 선택)
   el.classList.add('picked');
   setTimeout(()=>{ location.href='etf_detail.html?name='+encodeURIComponent(el.dataset.name)+'&code='+encodeURIComponent(el.dataset.code||''); }, 280);
 }
+// TOP5·신규상장 외 다른 영역 클릭 시 선택 해제
+document.addEventListener('click', e=>{ if(!e.target.closest('.listrow')) clearPicked(); });
+// 다른 화면 갔다가 뒤로 돌아올 때(bfcache 복원 포함) 선택 해제
+window.addEventListener('pageshow', clearPicked);
 function rowHtml(i, x){
   const chg  = parseFloat(x.등락률)||0, up = chg>=0;
   const price= Number(x.종가).toLocaleString();

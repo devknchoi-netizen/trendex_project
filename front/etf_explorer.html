@@ -144,7 +144,7 @@
   <div class="card" id="clsCard">
     <div class="row between wrapf" style="gap:8px;">
       <h2>분류</h2>
-      <span class="sub" id="clsHint">1개 선택</span>
+      <span class="sub" id="clsHint"></span>
     </div>
     <div class="tabs" id="clsTabs" style="margin-top:10px;"></div>
     <div class="cls-content" id="clsContent"></div>
@@ -581,9 +581,12 @@ let listOffset=0, listTotal=0;      // 서버 페이징(offset/total)
 const levLabel=t=>({x2:'레버리지','-1':'인버스','-2':'인버스2X'})[t] || t;
 // 종목 클릭 → 선택 반전 표시 후 살짝 지연하여 상세로 이동
 function goDetail(el){
+  document.querySelectorAll('.listrow.picked').forEach(r=>r.classList.remove('picked'));  // 다른 종목 선택 시 기존 선택 해제
   el.classList.add('picked');
   setTimeout(()=>{ location.href='etf_detail.html?name='+encodeURIComponent(el.dataset.name)+'&code='+encodeURIComponent(el.dataset.code||''); }, 280);
 }
+// 다른 화면 갔다가 뒤로 돌아올 때(bfcache 복원 포함) 선택 해제
+window.addEventListener('pageshow', ()=>document.querySelectorAll('.listrow.picked').forEach(r=>r.classList.remove('picked')));
 
 function v(id){return document.getElementById(id).value;}
 
