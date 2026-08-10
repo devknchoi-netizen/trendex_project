@@ -10,7 +10,13 @@ from prometheus_fastapi_instrumentator import Instrumentator
 from app.bedrock import generate_market_summary
 from app.config import settings
 from app.db import load_today, save_points
-from app.kis_client import get_index_price, get_overseas_index_price
+from app.kis_client import (
+    get_etf_stocks,
+    get_etf_trend,
+    get_index_price,
+    get_investor_trend,
+    get_overseas_index_price,
+)
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("trendex")
@@ -32,25 +38,22 @@ OVERSEAS_INDEX_CODES = {
 }
 INDEX_CODES = {**DOMESTIC_INDEX_CODES, **OVERSEAS_INDEX_CODES}
 
-# /api/v1/index/series 콜드스타트 폴백 전용 — 그 외에는 아래 _index_snapshot을 쓴다.
-_index_cache = TTLCache(maxsize=len(INDEX_CODES), ttl=settings.price_cache_ttl)
 _summary_state = {"text": None, "generated_at": None}
 
-# 요청마다 KIS를 직접 부르는 대신, 스케줄러가 주기적으로 미리 갱신해 여기 저장하고
-# 엔드포인트는 이 스냅샷만 읽는다. 사용자 트래픽량이 KIS 호출 빈도에 영향을 안 주게
-# 분리해서, 페이지 로드가 몰려도 KIS TPS 제한에 안 걸리게 하기 위함.
+# 지수는 요청마다 KIS를 직접 부르지 않고, 스케줄러가 주기적으로 미리 받아온 값을
+# 메모리에 캐시해뒀다가 그대로 내려준다. 요청 시점에 KIS가 502를 주더라도 이전
+# 스냅샷을 계속 서빙하므로 대시보드가 KIS 장애에 흔들리지 않는다.
 _index_snapshot: dict[str, dict] = {}
 
 
-@cached(_index_cache)
-def _fetch_index_price(name: str) -> dict:
+def _fetch_index_price_live(name: str) -> dict:
     if name in DOMESTIC_INDEX_CODES:
         return get_index_price(DOMESTIC_INDEX_CODES[name])
     return get_overseas_index_price(OVERSEAS_INDEX_CODES[name])
 
 
-def _extract_price_fields(code: str, data: dict) -> dict:
-    if code in DOMESTIC_INDEX_CODES:
+def _extract_price_fields(name: str, data: dict) -> dict:
+    if name in DOMESTIC_INDEX_CODES:
         output = data.get("output1") or data.get("output") or {}
         if isinstance(output, list):
             output = output[0] if output else {}
@@ -68,15 +71,9 @@ def _extract_price_fields(code: str, data: dict) -> dict:
 
 
 def _refresh_index_snapshot():
-    """모든 지수를 순차적으로 갱신해 _index_snapshot에 저장한다.
-       개별 지수가 실패해도 나머지는 계속 진행하고, 실패한 지수는 마지막으로
-       성공한 값을 그대로 둔다(끊기지 않고 약간 오래된 값을 보여주는 게 낫다)."""
     for name in INDEX_CODES:
         try:
-            if name in DOMESTIC_INDEX_CODES:
-                data = get_index_price(DOMESTIC_INDEX_CODES[name])
-            else:
-                data = get_overseas_index_price(OVERSEAS_INDEX_CODES[name])
+            data = _fetch_index_price_live(name)
             _index_snapshot[name] = _extract_price_fields(name, data)
         except Exception:
             logger.exception("지수 스냅샷 갱신 실패(%s) — 이전 값 유지", name)
@@ -103,11 +100,127 @@ def index_price(code: str = "KOSPI", *, response: Response):
 
     snap = _index_snapshot.get(code)
     if snap is None:
-        # 기동 직후 첫 스케줄 갱신이 아직 안 끝난 극히 짧은 순간에만 발생.
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
         return {"status": "not_ready", "reason": "지수 스냅샷을 아직 준비 중입니다"}
 
     return {"code": code, **snap}
+
+
+_investor_cache = TTLCache(maxsize=8, ttl=settings.price_cache_ttl)
+
+
+@cached(_investor_cache)
+def _fetch_investor(market: str, upjong: str) -> dict:
+    return get_investor_trend(market, upjong)
+
+
+@app.get("/api/v1/investor")
+def investor_trend(market: str = "ETF", upjong: str = "T000"):
+    """투자자별 매매동향(거래대금). 기관/외국인/개인 × 매도/매수/순매수 → {items:[...]}."""
+    try:
+        data = _fetch_investor(market, upjong)
+    except Exception as exc:
+        logger.warning("투자자 매매동향 조회 실패: %s", exc)
+        raise HTTPException(status_code=502, detail="투자자 매매동향 조회 실패") from exc
+
+    o = (data.get("output") or [{}])[0]
+    codes = {"기관": "orgn", "외국인": "frgn", "개인": "prsn"}
+
+    def to_int(v):
+        return int(v) if v not in (None, "") else 0
+
+    return {"items": [
+        {"투자자": kor,
+         "매도": to_int(o.get(f"{c}_seln_tr_pbmn")),
+         "매수": to_int(o.get(f"{c}_shnu_tr_pbmn")),
+         "순매수": to_int(o.get(f"{c}_ntby_tr_pbmn"))}
+        for kor, c in codes.items()
+    ]}
+
+
+_trend_cache = TTLCache(maxsize=8, ttl=settings.price_cache_ttl)
+
+
+@cached(_trend_cache)
+def _fetch_etf_trend(code: str, period: str) -> dict:
+    return get_etf_trend(code, period)
+
+
+@app.get("/api/v1/etf-trend")
+def etf_trend(period: str = "D", code: str = "069500"):
+    """ETF 기간별 시세(일/주/월/년봉). price=현재가 요약(output1), bars=봉 배열(과거→현재, output2)."""
+    if period not in ("D", "W", "M", "Y"):
+        raise HTTPException(status_code=400, detail="period는 D/W/M/Y 중 하나여야 합니다")
+    try:
+        data = _fetch_etf_trend(code, period)
+    except Exception as exc:
+        logger.warning("ETF 기간시세 조회 실패(%s/%s): %s", code, period, exc)
+        raise HTTPException(status_code=502, detail="ETF 기간시세 조회 실패") from exc
+
+    o1 = data.get("output1") or {}
+    price = {
+        "종목코드": o1.get("stck_shrn_iscd"),
+        "종목명": o1.get("hts_kor_isnm"),
+        "현재가": o1.get("stck_prpr"),
+        "전일대비부호": o1.get("prdy_vrss_sign"),
+        "전일대비": o1.get("prdy_vrss"),
+        "등락률": o1.get("prdy_ctrt"),
+        "거래량": o1.get("acml_vol"),
+    }
+
+    def _f(v):
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return 0.0
+
+    bars = [
+        {"date": b.get("stck_bsop_date"),
+         "o": _f(b.get("stck_oprc")), "h": _f(b.get("stck_hgpr")),
+         "l": _f(b.get("stck_lwpr")), "c": _f(b.get("stck_clpr")),
+         "v": int(_f(b.get("acml_vol")))}
+        for b in reversed(data.get("output2") or [])
+        if b.get("stck_bsop_date")
+    ]
+    return {"price": price, "bars": bars}
+
+
+_stocks_cache = TTLCache(maxsize=32, ttl=settings.price_cache_ttl)
+
+
+@cached(_stocks_cache)
+def _fetch_etf_stocks(code: str) -> dict:
+    return get_etf_stocks(code)
+
+
+@app.get("/api/v1/etf-stocks")
+def etf_stocks(code: str = "069500"):
+    """ETF 구성종목(PDF). items=[{종목코드,종목명,현재가,전일대비,전일대비부호,등락률,거래량,비중}]."""
+    try:
+        data = _fetch_etf_stocks(code)
+    except Exception as exc:
+        logger.warning("ETF 구성종목 조회 실패(%s): %s", code, exc)
+        raise HTTPException(status_code=502, detail="ETF 구성종목 조회 실패") from exc
+
+    def _f(v):
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return 0.0
+
+    items = [
+        {"종목코드": s.get("stck_shrn_iscd"),
+         "종목명": s.get("hts_kor_isnm"),
+         "현재가": _f(s.get("stck_prpr")),
+         "전일대비": _f(s.get("prdy_vrss")),
+         "전일대비부호": s.get("prdy_vrss_sign"),
+         "등락률": _f(s.get("prdy_ctrt")),
+         "거래량": int(_f(s.get("acml_vol"))),
+         "비중": _f(s.get("etf_cnfg_issu_rlim"))}
+        for s in (data.get("output2") or [])
+        if s.get("stck_shrn_iscd")
+    ]
+    return {"items": items}
 
 
 def _parse_intraday_points(data: dict) -> list[dict]:
@@ -115,6 +228,7 @@ def _parse_intraday_points(data: dict) -> list[dict]:
     points = [
         {"time": f"{b['bsop_hour'][:2]}:{b['bsop_hour'][2:4]}", "price": float(b["bstp_nmix_prpr"])}
         for b in bars
+        if b["bsop_hour"].isdigit() and int(b["bsop_hour"]) < 240000   # 999999·888888 마커행 제외
     ]
     points.reverse()  # KIS는 최신순으로 주므로 시간순(과거->현재)으로 뒤집는다
     return points
@@ -144,7 +258,7 @@ def index_series(code: str = "KOSPI"):
         return {"code": code, "points": points}
 
     try:
-        data = _fetch_index_price(code)
+        data = _fetch_index_price_live(code)
     except Exception as exc:
         logger.warning("KIS 조회 실패(%s): %s", code, exc)
         raise HTTPException(status_code=502, detail="KIS API 조회 실패") from exc
@@ -173,12 +287,11 @@ def trigger_summary_batch():
 
 
 def _run_summary_batch():
-    """지수 스냅샷(_index_snapshot)을 근거로 Bedrock 시장 요약을 생성해 메모리에 캐시한다.
+    """지수 시세를 모아 Bedrock으로 시장 요약을 생성해 메모리에 캐시한다.
        요청 시점이 아니라 스케줄러가 주기적으로(1일 1회) 미리 실행한다."""
     try:
-        if not _index_snapshot:
-            raise RuntimeError("지수 스냅샷이 아직 비어있음 — _refresh_index_snapshot 먼저 필요")
-        _summary_state["text"] = generate_market_summary(dict(_index_snapshot))
+        snapshots = dict(_index_snapshot)
+        _summary_state["text"] = generate_market_summary(snapshots)
         _summary_state["generated_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         logger.info("시장 요약 배치 완료")
     except Exception:
@@ -195,11 +308,10 @@ def on_startup():
     scheduler.add_job(_poll_intraday_history, "interval", minutes=10, id="intraday_poll")
     scheduler.start()
     logger.info("스케줄러 시작 (지수 스냅샷 2분마다, 시장 요약 24시간마다, 분봉 적재 10분마다)")
-    # 배치들이 기동 직후 동시에 KIS를 호출하면 토큰 발급이 겹쳐 실패할 수 있어 살짝 어긋나게 실행.
-    # 지수 스냅샷을 제일 먼저 채워야 요약 배치가 빈 스냅샷으로 실패하지 않는다.
+    # 배치들이 기동 직후 동시에 KIS를 호출하면 토큰 발급이 겹쳐 실패할 수 있어 살짝 어긋나게 실행
     now = datetime.datetime.now()
     scheduler.add_job(_refresh_index_snapshot, "date", run_date=now, id="index_snapshot_initial")
-    scheduler.add_job(_poll_intraday_history, "date", run_date=now, id="intraday_poll_initial")
+    scheduler.add_job(_poll_intraday_history, "date", run_date=now + datetime.timedelta(seconds=10), id="intraday_poll_initial")
     scheduler.add_job(
         _run_summary_batch, "date",
         run_date=now + datetime.timedelta(seconds=30), id="market_summary_initial",

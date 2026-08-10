@@ -85,7 +85,9 @@
   .morebtn:hover{background:#f4f6fb;}
   /* 대시보드 ETF TOP5 와 동일한 목록 디자인 */
   .lev{display:inline-block;background:#eef0ff;color:var(--accent);font-size:11px;font-weight:800;padding:2px 7px;border-radius:6px;margin-left:5px;vertical-align:middle;}
-  .listrow{display:flex;justify-content:space-between;align-items:center;padding:13px 12px;border-bottom:1px solid var(--line);cursor:pointer;}
+  .listrow{display:flex;justify-content:space-between;align-items:center;padding:13px 12px;border-bottom:1px solid var(--line);cursor:pointer;transition:background .12s;}
+  .listrow.picked{background:#2b3040;}
+  .listrow.picked *{color:#fff!important;}
   .listrow:hover{background:#f7f8fc;}
   .listrow:last-child{border-bottom:none;}
   .listrow .l{display:flex;align-items:center;gap:12px;min-width:0;}
@@ -96,6 +98,10 @@
   .listrow .r .c{font-size:12px;font-weight:700;}
   .rk{width:22px;height:22px;border-radius:7px;background:#eef0f6;color:#5c6274;font-size:12px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none;}
   .rk.top{background:#2b3040;color:#fff;}
+  /* 선택 구분 배지 + 지도 마커 선택 강조 */
+  .pick-badge{font-size:12px;font-weight:700;color:var(--accent);background:#eef0ff;padding:3px 11px;border-radius:999px;margin-left:8px;vertical-align:middle;}
+  .pick-badge:empty{display:none;}
+  .mk.on rect{fill:var(--accent)!important;}
   @keyframes rin{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
   .lrow .nm{font-size:14px;font-weight:800;}
   .lrow .meta{font-size:11px;color:var(--muted);margin-top:2px;}
@@ -138,7 +144,7 @@
   <div class="card" id="clsCard">
     <div class="row between wrapf" style="gap:8px;">
       <h2>분류</h2>
-      <span class="sub" id="clsHint">1개 선택</span>
+      <span class="sub" id="clsHint"></span>
     </div>
     <div class="tabs" id="clsTabs" style="margin-top:10px;"></div>
     <div class="cls-content" id="clsContent"></div>
@@ -149,7 +155,7 @@
     <div class="inner">
       <div class="card">
         <div class="row between wrapf" style="gap:8px;margin-bottom:10px;">
-          <h2>ETF 목록</h2>
+          <h2>ETF 목록 <span id="listPick" class="pick-badge"></span></h2>
         </div>
         <div>
           <div class="filters">
@@ -163,6 +169,12 @@
               <select id="f-mgr"><option value="">전체</option><option>삼성자산운용</option><option>미래에셋</option><option>KB자산운용</option><option>한국투자</option><option>신한자산운용</option></select></div>
             <div class="fg"><label>조회일자</label>
               <select id="f-date"></select></div>
+            <div class="fg"><label>정렬기준</label>
+              <select id="f-sort">
+                <option value="등락률">등락률 순</option>
+                <option value="거래량">거래량 순</option>
+                <option value="순자산총액">순자산총액 순</option>
+              </select></div>
           </div>
           <div id="listBody"></div>
           <button id="listMoreBtn" class="morebtn" onclick="loadMoreRows()" style="display:none">더보기</button>
@@ -174,7 +186,8 @@
 
 <script>
 /* ================= DATA ================= */
-// 정적 폴백값(API 실패 시 사용) — 성공 시 loadStockData()가 덮어씀
+// 정적 폴백값 — 렌더 뼈대용(차트 헬퍼가 참조). 화면 표시값은 API 성공 시에만 씀
+let _stockLoaded = false;   // /api/stock-class 로드 성공 여부 (실패 시 '로딩 중' 안내 표시)
 let SECTORS=[
   {n:'반도체',c:-6.8},{n:'2차전지',c:-5.2},{n:'자동차',c:-3.3},{n:'바이오',c:-4.6},
   {n:'금융',c:-1.4},{n:'조선',c:-3.0},{n:'방산',c:-1.8},{n:'인터넷',c:-2.5},{n:'화학',c:0.6},
@@ -200,31 +213,82 @@ async function loadStockData(){
     SECTORS = sc.items.map(d=>({n:d.name,c:d.change}));
     SIZES   = sz.items.map(d=>({n:d.name,c:d.change}));
     STOCKS  = st.items.map(d=>({n:shortIdx(d.name),c:d.change}));
-  }catch(e){ /* API 미연결(file:// 등) → 정적 폴백 그대로 */ }
+    _stockLoaded = true;
+  }catch(e){ _stockLoaded = false; /* API 미연결(file:// 등) → 가짜값 대신 안내 표시 */ }
 }
 
 /* ================= Plotly 차트 헬퍼 ================= */
 const PLOT_FONT={family:"'Apple SD Gothic Neo','Malgun Gothic',sans-serif",size:12,color:'#4a4f60'};
 const SUB_COLORS={'장기':'#5a63ff','중기':'#22b26b','단기':'#f0961e'};
 
-// 단일 시리즈 막대(업종별/규모별/단일종목/원자재 등) — 부호별 색, 클릭 시 pick
+// 단일 시리즈 막대 — 부호별 색, 클릭 시 선택 막대 강조 + pick
 function renderBarChart(el, arr, opts={}){
   el.innerHTML=`<div class="sub" style="margin-bottom:4px;">${opts.caption||''}</div><div class="plotdiv"></div>`;
-  const div=el.querySelector('.plotdiv');
-  if(typeof Plotly==='undefined'){ el.innerHTML=barsHTML(arr, opts.pickType||'none','', !!opts.clickable); return; }  // 폴백
-  const trace={type:'bar',
-    x:arr.map(a=>a.n), y:arr.map(a=>a.c),
-    marker:{color:arr.map(a=>a.c>=0?'#e2504e':'#4b7fd6')},
-    text:arr.map(a=>(a.c>=0?'+':'')+(+a.c).toFixed(2)+'%'),
-    textposition:'outside', cliponaxis:false,
+  plotBar(el.querySelector('.plotdiv'), arr, (opts.clickable&&opts.pickType)?opts.pickType:null, el);
+}
+// Plotly 막대를 div에 직접 렌더 (선택 막대만 강조색, 재렌더 시 자동 해제)
+function plotBar(div, arr, pickType, fallbackEl){
+  if(typeof Plotly==='undefined'){ (fallbackEl||div).innerHTML=barsHTML(arr, pickType||'none','', !!pickType); return; }
+  const base=arr.map(a=>a.c>=0?'#e2504e':'#4b7fd6');
+  const trace={type:'bar', x:arr.map(a=>a.n), y:arr.map(a=>a.c),
+    marker:{color:base.slice()},
+    text:arr.map(a=>(a.c>=0?'+':'')+(+a.c).toFixed(2)+'%'), textposition:'outside', cliponaxis:false,
     hovertemplate:'%{x}<br>%{y:.2f}%<extra></extra>'};
   const layout={height:290, margin:{l:46,r:14,t:26,b:46}, bargap:0.45,
     xaxis:{automargin:true, ticklabelstandoff:12},
     yaxis:{title:'등락률(%)', zeroline:true, zerolinecolor:'#c7cede', ticksuffix:'%'},
     plot_bgcolor:'rgba(0,0,0,0)', paper_bgcolor:'rgba(0,0,0,0)', font:PLOT_FONT};
   Plotly.newPlot(div,[trace],layout,{displayModeBar:false,responsive:true});
-  if(opts.clickable && opts.pickType)
-    div.on('plotly_click', ev=>{ if(ev.points&&ev.points[0]) pick(opts.pickType, ev.points[0].x); });
+  if(pickType) div.on('plotly_click', ev=>{
+    if(!ev.points||!ev.points[0]) return; const p=ev.points[0];
+    Plotly.restyle(div, {'marker.color':[ base.map((c,i)=> i===p.pointIndex ? '#5a63ff' : c) ]});
+    pick(pickType, p.x);
+  });
+}
+
+// ===== 업종별: 막대/트리맵 토글 =====
+let sectorView='bar';
+const tmColorE=c=>{const m=Math.min(Math.abs(c)/8,1);const l=90-m*45;return c>=0?`hsl(2,68%,${l}%)`:`hsl(214,55%,${l}%)`;};
+const tmTextE =c=>{const m=Math.min(Math.abs(c)/8,1);const l=90-m*45;return l>66?'#2b3040':'#ffffff';};
+let sectorTM=null;
+async function loadTreemapSector(){
+  if(sectorTM) return sectorTM;
+  try{ const r=await fetch('/api/treemap?by=sector'); if(!r.ok)throw 0; sectorTM=(await r.json()).items; }
+  catch(e){ sectorTM=SECTORS.map(s=>({name:s.n, value:1e9+Math.abs(s.c)*1e9, change:s.c})); }
+  return sectorTM;
+}
+function plotTreemap(div, items, pickType){
+  if(typeof Plotly==='undefined'){ div.innerHTML='<div class="sub" style="padding:24px">Plotly 로드 실패 — localhost:8080에서 열어주세요.</div>'; return; }
+  const trace={ type:'treemap',
+    labels:items.map(d=>d.name), parents:items.map(()=>''), values:items.map(d=>d.value),
+    marker:{ colors:items.map(d=>tmColorE(d.change)), line:{width:1.5, color:'#ffffff'} },
+    customdata:items.map(d=>(d.change>=0?'▲':'▼')+' '+Math.abs(d.change).toFixed(1)+'%'),
+    texttemplate:'<b>%{label}</b><br>%{customdata}', textposition:'top left',
+    textfont:{ color:items.map(d=>tmTextE(d.change)), size:13, family:"'Apple SD Gothic Neo',sans-serif" },
+    hovertemplate:'%{label}<br>순자산 %{value:,.0f}<br>%{customdata}<extra></extra>',
+    tiling:{pad:3}, sort:true };
+  const layout={ margin:{l:0,r:0,t:0,b:0}, height:340, paper_bgcolor:'rgba(0,0,0,0)', font:{family:"'Apple SD Gothic Neo',sans-serif"} };
+  Plotly.newPlot(div,[trace],layout,{displayModeBar:false,responsive:true});
+  if(pickType) div.on('plotly_click', ev=>{
+    if(!ev.points||!ev.points[0]) return; const lbl=ev.points[0].label;
+    Plotly.restyle(div, {'marker.colors':[ items.map(d=> d.name===lbl ? '#5a63ff' : tmColorE(d.change)) ]});
+    pick(pickType, lbl);
+  });
+}
+function setSectorView(v){ sectorView=v; renderSectorView(); }
+function renderSectorView(){
+  if(window._initView){ sectorView=(window._initView==='treemap')?'treemap':'bar'; window._initView=null; }
+  const el=document.getElementById('clsContent');
+  el.innerHTML=`<div class="row between" style="align-items:center;margin-bottom:6px;gap:8px;">
+      <span class="sub">업종을 클릭하면 해당 ETF만 필터링됩니다.</span>
+      <div class="tabs" id="secToggle" style="margin:0;">
+        <button class="tab ${sectorView==='bar'?'active':''}" onclick="setSectorView('bar')">막대</button>
+        <button class="tab ${sectorView==='treemap'?'active':''}" onclick="setSectorView('treemap')">트리맵</button>
+      </div></div>
+    <div class="plotdiv" id="secChart"></div>`;
+  const box=document.getElementById('secChart');
+  if(sectorView==='bar') plotBar(box, SECTORS, 'sector', el);
+  else loadTreemapSector().then(items=>plotTreemap(box, items, 'sector'));
 }
 
 // 채권 그룹막대 — 중분류 그룹 안에 소분류(장기/중기/단기)
@@ -247,6 +311,10 @@ function renderBondChart(el, items){
     legend:{orientation:'h', y:1.12, x:0, title:{text:'소분류 '}},
     plot_bgcolor:'rgba(0,0,0,0)', paper_bgcolor:'rgba(0,0,0,0)', font:PLOT_FONT};
   Plotly.newPlot(div,traces,layout,{displayModeBar:false,responsive:true});
+  div.on('plotly_click', ev=>{ if(!ev.points||!ev.points[0]) return; const p=ev.points[0], mid=p.x, sub=p.data.name;
+    Plotly.restyle(div, {'marker.color': traces.map((tr,ti)=> subOrder[ti]===sub ? midOrder.map(m=> m===mid?'#5a63ff':SUB_COLORS[sub]) : SUB_COLORS[subOrder[ti]])});
+    pick('midsub', mid+'|'+sub);
+  });
 }
 
 // 계층형(소분류가 중분류마다 다름) — multicategory x축 [중분류, 소분류], 단일 trace
@@ -271,6 +339,11 @@ function renderMaterialChart(el, items, title){
     xaxis:{automargin:true, ticklabelstandoff:12, showdividers:false},
     plot_bgcolor:'rgba(0,0,0,0)', paper_bgcolor:'rgba(0,0,0,0)', font:PLOT_FONT};
   Plotly.newPlot(div,[trace],layout,{displayModeBar:false,responsive:true});
+  div.on('plotly_click', ev=>{ if(!ev.points||!ev.points[0]) return; const p=ev.points[0], row=rows[p.pointNumber];
+    if(!row||row.change==null) return;   // 빈 슬롯 무시
+    Plotly.restyle(div, {'marker.color':[ rows.map((d,i)=> i===p.pointNumber?'#5a63ff':(d.change==null?'rgba(0,0,0,0)':(d.change>=0?'#e2504e':'#4b7fd6'))) ]});
+    pick('midsub', row.mid+'|'+row.sub);
+  });
 }
 
 // (중분류·소분류) 데이터 로드 (자산군별 캐시 + 폴백)
@@ -311,6 +384,16 @@ async function loadCurrency(){
   try{ const r=await fetch('/api/currency-class'); if(!r.ok)throw 0; curData=(await r.json()).items; }
   catch(e){ curData=CUR_FALLBACK; }
   return curData;
+}
+
+// 전체 — 대분류별 평균 등락률
+const OVERALL_FALLBACK=[{name:'통화',change:0.18},{name:'채권',change:-0.07},{name:'기타',change:-0.1},{name:'원자재',change:-0.39},{name:'혼합자산',change:-0.55},{name:'부동산',change:-0.91},{name:'주식',change:-1.42}];
+let overallData=null;
+async function loadOverall(){
+  if(overallData) return overallData;
+  try{ const r=await fetch('/api/overall-class'); if(!r.ok)throw 0; overallData=(await r.json()).items; }
+  catch(e){ overallData=OVERALL_FALLBACK; }
+  return overallData;
 }
 
 // ETF 목록 필터 dropdown 을 DB distinct 값으로 채움
@@ -374,9 +457,20 @@ function priceFor(name){ return (8000 + (name.length*137)%9000); }
 const TYPEOF={'지역별':'region','업종별':'sector','규모별':'size','단일종목':'stock'};
 let selAsset='주식', selCls='지역별', cur={type:null,key:null};
 let shownRows=[];
+// 대시보드 +버튼 연동: URL 파라미터로 초기 자산군/분류/정렬 세팅
+(function(){
+  const q=new URLSearchParams(location.search);
+  const a=q.get('asset'); if(a) selAsset=a;
+  const clsMap={region:'지역별', sector:'업종별', size:'규모별', stock:'단일종목'};
+  const c=q.get('cls'); if(c && clsMap[c]) selCls=clsMap[c];
+  const s=q.get('sort'), el=document.getElementById('f-sort');
+  if(s && el && [...el.options].some(o=>o.value===s)) el.value=s;   // 정렬만 연동, 필터는 전체
+  window._initView=q.get('view');        // 업종 차트 종류 'bar'|'treemap' (대시보드 트리맵 연동)
+  window._initPick=q.get('pick')||null;  // 딥링크로 선택할 값 (예: 반도체)
+})();
 
 /* ================= 1. 자산군 세그먼트 탭 ================= */
-const ASSET_TABS=['주식','채권','원자재','통화','기타'];
+const ASSET_TABS=['주식','채권','원자재','통화','기타','전체'];
 const at=document.getElementById('assetTabs');
 ASSET_TABS.forEach(k=>{const b=document.createElement('button');b.className='segtab';b.textContent=k;b.dataset.k=k;
   b.onclick=()=>{selAsset=k;paintAssetTabs();selectAsset();};at.appendChild(b);});
@@ -393,18 +487,20 @@ function selectAsset(){
   const isStock=(selAsset==='주식');
   document.getElementById('clsTabs').style.display = isStock ? '' : 'none';   // 지역별/업종별/... 탭
   document.getElementById('clsHint').style.display = isStock ? '' : 'none';   // '1개 선택' 힌트
-  if(isStock){
-    renderCls();                                             // 지역별 지도/막대 + 목록 (현행)
-  }else{
-    const el=document.getElementById('clsContent');
-    el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade');
-    cur={type:null,key:null}; renderList(); openList();
-    if(selAsset==='채권') loadClass('채권',BOND_FALLBACK).then(items=>renderBondChart(el, items));                        // 채권 그룹막대
-    else if(selAsset==='원자재') loadClass('원자재',MATERIAL_FALLBACK).then(items=>renderMaterialChart(el, items, '원자재 중분류·소분류별 평균 등락률'));  // 원자재 multicategory
-    else if(selAsset==='기타') loadEtc().then(items=>renderBarChart(el, items.map(d=>({n:d.name,c:d.change})), {caption:'기타 — 대분류별 평균 등락률', clickable:false}));  // 기타 = 나머지 전부
-    else if(selAsset==='통화') loadCurrency().then(items=>renderBarChart(el, items.map(d=>({n:d.name,c:d.change})), {caption:'통화 — 중분류별 평균 등락률', clickable:false}));  // 통화
-    else renderBarChart(el, ASSET_BARS[selAsset]||[], {caption:'분류별 등락률', clickable:false});
+  if(isStock){ renderCls(); return; }                        // 주식: 지역별 지도/막대 + 목록
+  const el=document.getElementById('clsContent');
+  el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade');
+  if(selAsset==='전체'){                                     // 전체: 대분류별 막대(클릭 시 필터)
+    cur={type:'daebun',key:null}; updatePickLabel(); renderList(); openList();
+    loadOverall().then(items=>renderBarChart(el, items.map(d=>({n:d.name,c:d.change})), {caption:'대분류별 평균 등락률 — 막대를 클릭하면 해당 대분류만 조회', clickable:true, pickType:'daebun'}));
+    return;
   }
+  cur={type:null,key:null}; updatePickLabel(); renderList(); openList();
+  if(selAsset==='채권') loadClass('채권',BOND_FALLBACK).then(items=>renderBondChart(el, items));                        // 채권 그룹막대
+  else if(selAsset==='원자재') loadClass('원자재',MATERIAL_FALLBACK).then(items=>renderMaterialChart(el, items, '원자재 중분류·소분류별 평균 등락률'));  // 원자재 multicategory
+  else if(selAsset==='기타') loadEtc().then(items=>renderBarChart(el, items.map(d=>({n:d.name,c:d.change})), {caption:'기타 — 대분류별 평균 등락률 (클릭 시 필터)', clickable:true, pickType:'daebun'}));  // 기타 = 나머지 전부
+  else if(selAsset==='통화') loadCurrency().then(items=>renderBarChart(el, items.map(d=>({n:d.name,c:d.change})), {caption:'통화 — 중분류별 평균 등락률 (클릭 시 필터)', clickable:true, pickType:'jung'}));  // 통화
+  else renderBarChart(el, ASSET_BARS[selAsset]||[], {caption:'분류별 등락률', clickable:false});
 }
 paintAssetTabs();
 
@@ -416,12 +512,14 @@ Object.keys(TYPEOF).forEach(k=>{const b=document.createElement('button');b.class
 function renderCls(){
   document.querySelectorAll('#clsTabs .tab').forEach(b=>b.classList.toggle('active',b.dataset.k===selCls));
   const el=document.getElementById('clsContent'); el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade');
-  if(selCls==='지역별') el.innerHTML=mapHTML();                                     // 지도(SVG) 유지
-  else if(selCls==='업종별') renderBarChart(el, SECTORS, {caption:'업종을 클릭하면 해당 ETF만 필터링됩니다.', clickable:true, pickType:'sector'});
+  if(!_stockLoaded) el.innerHTML='<div class="sub" style="padding:40px 24px;text-align:center;line-height:1.7;color:#8a90a2;">데이터를 불러오는 중입니다…<br>연결이 안 되면 <b>http://localhost:8080</b> 에서 열어주세요.</div>';
+  else if(selCls==='지역별') el.innerHTML=mapHTML();                                // 지도(SVG) 유지
+  else if(selCls==='업종별') renderSectorView();   // 막대/트리맵 토글
   else if(selCls==='규모별') renderBarChart(el, SIZES,   {caption:'규모를 클릭하면 해당 ETF만 필터링됩니다.', clickable:true, pickType:'size'});
   else renderBarChart(el, STOCKS, {caption:'종목을 클릭하면 해당 ETF만 필터링됩니다.', clickable:true, pickType:'stock'});
-  cur={type:TYPEOF[selCls],key:null};   // 유형 변경 → 리스트 유지, 전체로 리셋
+  cur={type:TYPEOF[selCls],key:null}; updatePickLabel();   // 유형 변경 → 선택 해제
   renderList(); openList();
+  if(window._initPick){ const k=window._initPick; window._initPick=null; pick(TYPEOF[selCls], k); }  // 딥링크 선택 적용
 }
 function mapHTML(){
   const mk=REGIONS.map(m=>{const up=m.c>=0,col=up?'#e2504e':'#4b7fd6',w=Math.max(50,m.n.length*11+30);
@@ -458,17 +556,37 @@ function pick(type,key,elm){
   cur={type,key};
   document.querySelectorAll('#clsContent .mk,#clsContent .hit').forEach(e=>e.classList.remove('on'));
   if(elm) elm.classList.add('on');
+  if(type==='region'){                                   // 국가 선택 → 국가 콤보 연동
+    const cc=document.getElementById('f-country');
+    if([...cc.options].some(o=>o.value===key)) cc.value=key;
+  }
+  updatePickLabel();
   renderList(); openList();
+}
+// ETF 목록 우측에 '어떤 구분이 조회 중'인지 표시
+function updatePickLabel(){
+  const L={region:'국가', sector:'업종', size:'규모', stock:'종목', daebun:'대분류', jung:'중분류', midsub:'분류'};
+  const el=document.getElementById('listPick');
+  if(!cur.key){ el.textContent=''; return; }
+  el.textContent = `${L[cur.type]||'선택'} : ${cur.type==='midsub'?cur.key.replace('|','·'):cur.key}`;
 }
 function openList(){ document.getElementById('listReveal').classList.add('open'); }
 function clearList(){ cur={type:null,key:null};
   document.querySelectorAll('#clsContent .on').forEach(e=>e.classList.remove('on'));
   document.getElementById('listReveal').classList.remove('open'); }
-['f-country','f-mult','f-tax','f-mgr','f-date'].forEach(id=>document.getElementById(id).addEventListener('change',renderList));
+['f-country','f-mult','f-tax','f-mgr','f-date','f-sort'].forEach(id=>document.getElementById(id).addEventListener('change',renderList));
 
 const LIST_PAGE=10;
 let listOffset=0, listTotal=0;      // 서버 페이징(offset/total)
 const levLabel=t=>({x2:'레버리지','-1':'인버스','-2':'인버스2X'})[t] || t;
+// 종목 클릭 → 선택 반전 표시 후 살짝 지연하여 상세로 이동
+function goDetail(el){
+  document.querySelectorAll('.listrow.picked').forEach(r=>r.classList.remove('picked'));  // 다른 종목 선택 시 기존 선택 해제
+  el.classList.add('picked');
+  setTimeout(()=>{ location.href='etf_detail.html?name='+encodeURIComponent(el.dataset.name)+'&code='+encodeURIComponent(el.dataset.code||''); }, 280);
+}
+// 다른 화면 갔다가 뒤로 돌아올 때(bfcache 복원 포함) 선택 해제
+window.addEventListener('pageshow', ()=>document.querySelectorAll('.listrow.picked').forEach(r=>r.classList.remove('picked')));
 
 function v(id){return document.getElementById(id).value;}
 
@@ -479,7 +597,7 @@ function etfRowHtml(x, i){
   const diff=Math.abs(Number(x.대비)).toLocaleString();
   const cls=up?'up-c':'down-c';
   const lev=(x.추적배수 && x.추적배수!=='x1')?`<span class="lev">${levLabel(x.추적배수)}</span>`:'';
-  return `<div class="listrow" data-name="${x.종목명}" onclick="location.href='etf_detail.html?name='+encodeURIComponent(this.dataset.name)">
+  return `<div class="listrow" data-name="${x.종목명}" data-code="${x.종목코드||''}" onclick="goDetail(this)">
     <div class="l"><div class="rk${i===0?' top':''}">${i+1}</div>
       <div><div class="t">${x.종목명}${lev}</div><div class="s">${x.운용사}</div></div></div>
     <div class="r"><div class="p ${cls}">${price}</div>
@@ -490,13 +608,14 @@ function etfRowHtml(x, i){
 // 분류 클릭(cur) + 자산군탭(selAsset) + 드롭다운 필터 → 쿼리스트링
 function etfQuery(){
   const p=new URLSearchParams();
-  if(selAsset) p.set('asset', selAsset);
+  if(selAsset && selAsset!=='전체') p.set('asset', selAsset);   // 전체는 대분류 스코프 없음
   if(cur.key){ p.set('cls_type', cur.type); p.set('cls_key', cur.key); }
   const c=v('f-country'); if(c) p.set('country', c);
   const l=v('f-mult');    if(l) p.set('leverage', l);
   const t=v('f-tax');     if(t) p.set('tax', t);
   const m=v('f-mgr');     if(m) p.set('mgr', m);
   const d=v('f-date');    if(d) p.set('date', d);
+  const s=v('f-sort');    if(s) p.set('sort_by', s);
   p.set('offset', listOffset); p.set('limit', LIST_PAGE);
   return p.toString();
 }

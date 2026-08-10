@@ -5,16 +5,16 @@ class Settings(BaseSettings):
     # 한국투자증권(KIS) Open API
     kis_app_key: str = ""
     kis_app_secret: str = ""
-    # 보조 키(선택) — 주 키가 막히면(토큰 발급 실패 등) 자동으로 이 키로 전환한다.
+    # 예비 키 — 1차 키가 401/403(한도·인증 문제)이면 자동으로 전환
     kis_app_key_2: str = ""
     kis_app_secret_2: str = ""
     kis_base_url: str = "https://openapi.koreainvestment.com:9443"
 
     # AWS Bedrock (시장 요약 생성)
-    # Haiku 4.5는 on-demand 직접 호출을 지원하지 않고 inference profile로만 호출 가능
-    # (apac.* 리전 한정 프로필은 아예 없고, global 프로필만 제공됨).
+    # cross-region inference profile(apac.*)은 ap-northeast-3 등 계정 정책상 막힌 리전으로도
+    # 라우팅되어 AccessDenied가 남 -> 단일 리전에서 on-demand 지원되는 모델을 직접 지정.
     aws_region: str = "ap-southeast-1"
-    bedrock_model_id: str = "global.anthropic.claude-haiku-4-5-20251001-v1:0"
+    bedrock_model_id: str = "anthropic.claude-3-5-sonnet-20240620-v1:0"
 
     # 국내 지수 분봉 히스토리 — 김태원님의 MySQL(etf DB)에 index_history 테이블만 추가해서 공유
     db_host: str = "db"
@@ -32,5 +32,3 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
-
-# Grafana 테스트
