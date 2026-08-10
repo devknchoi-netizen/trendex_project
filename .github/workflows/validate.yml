@@ -5,7 +5,7 @@ name: CD Manifest Validation
 # 실제 배포는 Argo CD가 담당
 on:
   pull_request:
-    branches: [main]
+    branches: [main, feature/infra-cd]
     paths:
       - "argocd/**"
       - "k8s/**"
@@ -13,7 +13,7 @@ on:
       - ".github/workflows/validate.yml"
 
   push:
-    branches: [main]
+    branches: [main, feature/infra-cd]
     paths:
       - "argocd/**"
       - "k8s/**"
