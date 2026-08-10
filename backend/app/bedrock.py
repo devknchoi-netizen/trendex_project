@@ -12,7 +12,9 @@ def generate_market_summary(index_snapshots: dict) -> str:
        index_snapshots 예: {"KOSPI": {...KIS 응답...}, "KOSDAQ": {...}}"""
     prompt = (
         "다음은 오늘 국내 주요 지수 시세 데이터다. 이를 바탕으로 "
-        "3문장 이내의 한국어 시장 요약을 작성해줘.\n\n"
+        "3문장 이내의 한국어 시장 요약을 작성해줘. "
+        "화면 카드에 이미 '시장 요약'이라는 제목이 있으니, "
+        "제목(#, ** 같은 마크다운 헤더/굵게)이나 인사말 없이 본문 문장만 바로 써줘.\n\n"
         f"{json.dumps(index_snapshots, ensure_ascii=False)}"
     )
 
