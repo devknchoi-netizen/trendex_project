@@ -370,8 +370,13 @@ renderHero(NAME, won(cur), won(Math.abs(cur-prevClose)), CHG.toFixed(2), up);
 renderChart();
 loadTrend();   // 선택 종목(CODE) 일봉 실데이터
 
-/* ---------- 기본정보 ---------- */
-(function(){
+/* ---------- 기본정보 (실데이터: api서비스 /api/etf-detail, etf DB 기준) ---------- */
+function renderInfoGrid(items){
+  document.getElementById('infoGrid').innerHTML=items.map(([k,v])=>
+    `<div class="cell${k==='업종'?' span2':''}"><div class="k">${k}</div><div class="val">${v}</div></div>`).join('');
+}
+function renderInfoFallback(){
+  // 실데이터 로드 전(또는 file://·백엔드 미연결 등 실패 시) 화면이 비지 않게 임시 표시
   const isLevInv=NAME.includes('레버리지')||NAME.includes('인버스');
   const nav=cur*0.998;
   const tax=NAME.includes('인버스')?'비과세(매매·평가)':'배당소득세(15.4%)';
@@ -381,14 +386,29 @@ loadTrend();   // 선택 종목(CODE) 일봉 실데이터
   const disp=(((rand()-0.5)*0.8)).toFixed(2)+'%';                           // 괴리율
   const country=['한국','미국','중국','일본','유럽'][NAME.length%5];
   const sector=['반도체','2차전지','자동차','AI','게임','제약','은행','증권','보험','음식료'][NAME.length%10];
-  const items=[
+  renderInfoGrid([
     ['순자산가치(NAV)',f2(nav)],['과세유형',tax],['변동성',volat],
     ['총보수',fee],['추적오차',terr],['괴리율',disp],
     ['국가',country],['업종',sector],   // 업종은 2칸 차지
-  ];
-  document.getElementById('infoGrid').innerHTML=items.map(([k,v])=>
-    `<div class="cell${k==='업종'?' span2':''}"><div class="k">${k}</div><div class="val">${v}</div></div>`).join('');
-})();
+  ]);
+}
+async function loadInfo(){
+  try{
+    const res=await fetch(`/api/etf-detail?code=${encodeURIComponent(CODE)}`);
+    if(!res.ok) throw 0;
+    const d=await res.json();
+    const pct=v=>(v==null?'-':(Number(v)>=0?'+':'')+Number(v).toFixed(2)+'%');
+    renderInfoGrid([
+      ['순자산가치(NAV)', d.nav!=null?f2(Number(d.nav)):'-'],
+      ['과세유형', d.tax||'-'], ['변동성', d.volatility||'-'],
+      ['총보수', d.fee!=null?Number(d.fee).toFixed(3)+'%':'-'],
+      ['추적오차', pct(d.tracking_error)], ['괴리율', pct(d.disparity)],
+      ['국가', d.country||'-'], ['업종', d.sector||'-'],
+    ]);
+  }catch(e){ /* 실패 시 폴백 유지 */ }
+}
+renderInfoFallback();
+loadInfo();
 
 /* ---------- 구성종목 (KIS inquire-component-stock-price, 비중순) ---------- */
 function conRow(s){
