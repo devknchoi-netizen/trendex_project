@@ -434,11 +434,18 @@ renderInfoFallback();
 loadInfo();
 
 /* ---------- 구성종목 (KIS inquire-component-stock-price, 비중순) ---------- */
-function conRow(s){
+function conRow(s, etfCodes){
   const up=s.등락률>0, dn=s.등락률<0, cls=up?'up-c':dn?'down-c':'';
   const arw=up?'▲':dn?'▼':'−';
+  // 구성종목이 개별 기업이 아니라 우리 시스템에도 있는 다른 ETF(fund-of-funds)면
+  // 그 ETF 상세페이지로 클릭 이동 가능하게 한다. 일반 기업 종목은 이 앱에 상세페이지가
+  // 없어서 클릭 비활성으로 둔다.
+  const isEtf = etfCodes && etfCodes.has(s.종목코드);
+  const nameHtml = isEtf
+    ? `<a href="etf_detail.html?code=${encodeURIComponent(s.종목코드)}&name=${encodeURIComponent(s.종목명)}" style="color:inherit;text-decoration:none;">${s.종목명} <span style="color:var(--accent);font-size:11px;font-weight:800;">ETF ›</span></a>`
+    : s.종목명;
   return `<div class="lrow">
-    <div><div class="nm">${s.종목명}</div><div class="meta">${s.종목코드}</div></div>
+    <div><div class="nm">${nameHtml}</div><div class="meta">${s.종목코드}</div></div>
     <div class="num">${(s.비중||0).toFixed(2)}%</div>
     <div class="c-price"><div class="pr">${won(s.현재가)}</div>
       <div class="chg ${cls}">${arw} ${Math.abs(s.등락률).toFixed(2)}%</div></div>
@@ -469,7 +476,14 @@ async function loadStocks(){
     const notice = (ETF_DETAIL && ETF_DETAIL.underlying_market === '국내&해외')
       ? conNotice('국내 보유분만 표시됩니다 — 해외 보유분은 KIS 구성종목 API가 지원하지 않아 실제 비중과 다를 수 있어요')
       : '';
-    body.innerHTML=notice + items.map(conRow).join('');
+    // 구성종목 중 어떤 게 우리 etf DB에도 있는(=다른 ETF를 담은 fund-of-funds) 종목인지 확인
+    let etfCodes=new Set();
+    try{
+      const codeList=items.map(x=>x.종목코드).filter(Boolean).join(',');
+      const cr=await fetch(`/api/etf-codes-check?codes=${encodeURIComponent(codeList)}`);
+      if(cr.ok) etfCodes=new Set((await cr.json()).codes||[]);
+    }catch(e2){ /* 확인 실패해도 목록 자체는 그대로 표시 */ }
+    body.innerHTML=notice + items.map(x=>conRow(x, etfCodes)).join('');
   }catch(e){
     body.innerHTML=conEmpty('구성종목 정보를 불러오지 못했습니다');
   }
