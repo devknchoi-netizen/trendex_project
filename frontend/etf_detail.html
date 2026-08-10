@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ETF 상세</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
 <style>
   :root{--up:#e2504e;--down:#4b7fd6;--card:#fff;--ink:#1f2433;--muted:#8a90a2;
     --line:#eceef3;--tab:#e9ecf5;--tab-active:#2b3040;--accent:#5a63ff;
@@ -85,9 +86,6 @@
     border-bottom:2px solid #e6e9f1;font-size:12px;color:#6b7183;font-weight:700;margin-top:12px;}
   .listhead .r{text-align:right;}
   #conListBody{margin-top:16px;}
-  .morebtn{display:block;width:100%;margin-top:10px;padding:11px;border:1px solid var(--line);
-    background:#fff;border-radius:10px;font-weight:700;font-size:13px;color:#5c6274;cursor:pointer;transition:.15s;}
-  .morebtn:hover{background:#f4f6fb;}
   .lrow{display:grid;grid-template-columns:2.6fr 1fr 1.3fr;gap:8px;padding:13px 12px;
     border-bottom:1px solid var(--line);align-items:center;}
   .lrow:hover{background:#f7f8fc;}
@@ -149,43 +147,22 @@
 <div class="wrap">
   <a class="back" href="etf_explorer.html">← ETF 목록으로</a>
 
-  <div class="hero herogrid">
+  <div class="hero">
     <div class="hcol">
       <div class="nm"><span id="etfName">ETF</span><span id="etfLev"></span></div>
-      <div class="tick" id="etfTick"></div>
       <div class="pxrow"><span class="px" id="etfPx"></span><span class="ch" id="etfCh"></span></div>
-    </div>
-    <div class="hcol hdiv">
-      <div class="nm" id="baseName">기초지수</div>
-      <div class="tick">기초자산 지수</div>
-      <div class="pxrow"><span class="px" id="basePx"></span><span class="ch" id="baseCh"></span></div>
     </div>
   </div>
 
-  <!-- 1. 차트 -->
+  <!-- 1. 차트 (일봉 고정) -->
   <div class="card">
     <div class="ct-bar">
       <div class="row" style="gap:16px;">
-        <span class="ct-title">차트</span>
-        <div class="ct-seg">
-          <button>일</button><button class="active">주</button><button>월</button><button>년</button>
-        </div>
+        <span class="ct-title">일봉 차트</span>
       </div>
     </div>
 
-    <div class="infobar" id="infobar"></div>
-    <div class="malegend" id="malegend"></div>
-
-    <div class="chartscroll"><svg id="mainchart" viewBox="0 0 1000 560" preserveAspectRatio="xMidYMid meet"></svg></div>
-
-    <div class="subrow">
-      <span class="cap" id="subCap" style="margin:0">순자금 유입</span>
-      <div class="toggle" id="subToggle">
-        <button class="active" onclick="setSub('flow',this)">순자금 유입</button>
-        <button onclick="setSub('disp',this)">괴리율</button>
-      </div>
-    </div>
-    <div class="subwrap"><svg id="sub" viewBox="0 0 1000 130" preserveAspectRatio="xMidYMid meet"></svg></div>
+    <div class="chartscroll"><div id="mainchart"></div></div>
   </div>
 
   <!-- 2. 기본정보 -->
@@ -196,22 +173,17 @@
 
   <!-- 3. 구성종목 -->
   <div class="card">
-    <div class="row between wrapf" style="gap:8px;">
-      <h2>구성 종목</h2>
-      <select id="conSort" onchange="renderConList()">
-        <option value="c">등락률순</option>
-        <option value="w">투자비중순</option>
-      </select>
-    </div>
-
+    <h2>구성종목</h2>
+    <div class="listhead"><div>종목명</div><div class="r">비중</div><div class="r">현재가</div></div>
     <div id="conListBody"></div>
-    <button id="conMoreBtn" class="morebtn" onclick="conLoadMore()" style="display:none">더보기</button>
   </div>
+
 </div>
 
 <script>
 /* ---------- helpers ---------- */
-function qname(){const m=new URLSearchParams(location.search).get('name');return m||'KODEX 반도체';}
+function qname(){const m=new URLSearchParams(location.search).get('name');return m||'KODEX 200';}
+function qcode(){const m=new URLSearchParams(location.search).get('code');return (m&&/^[0-9A-Za-z]{6}$/.test(m))?m:'069500';}  // 종목코드(6자리 영숫자, 예 069500·0195S0), 없으면 KODEX200
 function rng(seedStr){let s=7;for(const ch of seedStr)s=(s*31+ch.charCodeAt(0))%2147483647;
   return ()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x7fffffff;};}
 function chgFor(name){
@@ -232,89 +204,112 @@ const won=v=>Math.round(v).toLocaleString();
 const f2=v=>v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 function niceStep(r){const p=Math.pow(10,Math.floor(Math.log10(r)));const f=r/p;let n=f<1.5?1:f<3?2:f<7?5:10;return n*p;}
 
-/* ---------- data ---------- */
-const NAME=qname(), rand=rng(NAME), CHG=chgFor(NAME), up=CHG>=0;
-const cur=8000+(NAME.length*137)%9000;
-const prevClose=cur/(1+CHG/100);
-const N=130;
-const startP=cur*0.72, peakP=cur*1.62, peakAt=Math.floor(N*0.68);
-const closes=[]; let p=startP;
-for(let i=0;i<N;i++){
-  const tgt=i<peakAt? startP+(peakP-startP)*(i/peakAt) : peakP+(cur-peakP)*((i-peakAt)/(N-1-peakAt));
-  p+=(tgt-p)*0.16+(rand()-0.5)*cur*0.022; closes.push(p);
-}
-closes[N-1]=cur;
-const cd=[];
-for(let i=0;i<N;i++){
-  const c=closes[i], o=i? closes[i-1]*(1+(rand()-0.5)*0.008): c*0.99;
-  const h=Math.max(o,c)*(1+rand()*0.013), l=Math.min(o,c)*(1-rand()*0.013);
-  cd.push({o,h,l,c,v:Math.round(300000+rand()*1300000),
-    flow:Math.round((rand()-0.42)*380), disp:+(((rand()-0.5)*0.9)).toFixed(2)});
+/* ---------- data (초기엔 폴백 생성, loadTrend()가 실데이터로 덮어씀) ---------- */
+const NAME=qname(), CODE=qcode(), rand=rng(NAME);
+let CHG=chgFor(NAME), up=CHG>=0;
+let cur=8000+(NAME.length*137)%9000;
+let prevClose=cur/(1+CHG/100);
+let N=130;
+let cd=[], MA5=[], MA20=[], MA60=[], MA120=[];
+function buildFakeCd(){
+  const startP=cur*0.72, peakP=cur*1.62, peakAt=Math.floor(N*0.68);
+  const closes=[]; let p=startP;
+  for(let i=0;i<N;i++){
+    const tgt=i<peakAt? startP+(peakP-startP)*(i/peakAt) : peakP+(cur-peakP)*((i-peakAt)/(N-1-peakAt));
+    p+=(tgt-p)*0.16+(rand()-0.5)*cur*0.022; closes.push(p);
+  }
+  closes[N-1]=cur;
+  cd=[];
+  for(let i=0;i<N;i++){
+    const c=closes[i], o=i? closes[i-1]*(1+(rand()-0.5)*0.008): c*0.99;
+    const h=Math.max(o,c)*(1+rand()*0.013), l=Math.min(o,c)*(1-rand()*0.013);
+    cd.push({o,h,l,c,v:Math.round(300000+rand()*1300000),
+      flow:Math.round((rand()-0.42)*380), disp:+(((rand()-0.5)*0.9)).toFixed(2)});
+  }
 }
 function ma(w){return cd.map((_,i)=> i<w-1? null : cd.slice(i-w+1,i+1).reduce((a,d)=>a+d.c,0)/w);}
-const MA5=ma(5),MA20=ma(20),MA60=ma(60),MA120=ma(120);
+function computeDerived(){ N=cd.length; MA5=ma(5); MA20=ma(20); MA60=ma(60); MA120=ma(120); }
 const lastMA=arr=>{for(let i=arr.length-1;i>=0;i--)if(arr[i]!=null)return arr[i];return 0;};
 
 /* ---------- hero ---------- */
 // 추적배수 배지 (ETF 랭킹과 동일 디자인) — 1배(x1)면 표시 안 함
 function levBadge(n){ if(n.includes('인버스2X')||n.includes('2X 인버스'))return '인버스2X';
   if(n.includes('인버스'))return '인버스'; if(n.includes('레버리지'))return '레버리지'; return ''; }
-function levMult(n){ if(n.includes('인버스2X'))return -2; if(n.includes('인버스'))return -1;
-  if(n.includes('레버리지'))return 2; return 1; }
 
-document.getElementById('etfName').textContent=NAME;
-const _lb=levBadge(NAME);
-document.getElementById('etfLev').innerHTML=_lb?`<span class="lev">${_lb}</span>`:'';
-document.getElementById('etfTick').textContent=mgrFor(NAME);
-document.getElementById('etfPx').textContent=won(cur);
-const chEl=document.getElementById('etfCh'); chEl.className='ch '+(up?'up-c':'down-c');
-chEl.textContent=`${up?'▲':'▼'} ${won(Math.abs(cur-prevClose))} (${up?'+':''}${CHG.toFixed(2)}%)`;
+// 히어로: 종목명 + 현재가/대비/등락률 (운용사·기초지수 영역은 삭제됨)
+function renderHero(name, pxTxt, chAbsTxt, chgPct, isUp){
+  document.getElementById('etfName').textContent=name;
+  const lb=levBadge(name);
+  document.getElementById('etfLev').innerHTML=lb?`<span class="lev">${lb}</span>`:'';
+  document.getElementById('etfPx').textContent=pxTxt;
+  const chEl=document.getElementById('etfCh'); chEl.className='ch '+(isUp?'up-c':'down-c');
+  chEl.textContent=`${isUp?'▲':'▼'} ${chAbsTxt} (${isUp?'+':''}${chgPct}%)`;
+}
 
-// 기초자산 지수 (오른쪽 컬럼) — 지수명/지수/대비/등락률
-(function(){
-  const idxName=(NAME.replace(/KODEX|TIGER|KBSTAR|KB|RISE|SOL|ACE|신한|한투|선물|단일종목|인버스2X|인버스|레버리지|2X/g,'').trim()||'대표')+' 지수';
-  const baseChg=+(CHG/levMult(NAME)).toFixed(2);          // 기초지수 등락률 (배수 역산)
-  const baseVal=1000+(NAME.length*67)%2500, basePrev=baseVal/(1+baseChg/100), bUp=baseChg>=0;
-  document.getElementById('baseName').textContent=idxName;
-  document.getElementById('basePx').textContent=f2(baseVal);
-  const bEl=document.getElementById('baseCh'); bEl.className='ch '+(bUp?'up-c':'down-c');
-  bEl.textContent=`${bUp?'▲':'▼'} ${f2(Math.abs(baseVal-basePrev))} (${bUp?'+':''}${baseChg.toFixed(2)}%)`;
-})();
+/* ---------- main chart (일봉 캔들 — Plotly, 미로드 시 아래 SVG 폴백) ---------- */
+function renderMainChart(){
+  const box=document.getElementById('mainchart');
+  if(typeof Plotly==='undefined'){ renderMainChartSVG(); return; }
+  const fmt=s=>`${s.slice(0,4)}.${s.slice(4,6)}.${s.slice(6,8)}`;
+  const x=cd.map((_,i)=>i);   // 인덱스 축(거래일 등간격) — 주말 공백 없음
+  const hi=Math.max(...cd.map(d=>d.h)), lo=Math.min(...cd.map(d=>d.l)), pad=(hi-lo)*0.06||1;
+  const RED='#e2504e', BLUE='#4b7fd6', tagCol=up?RED:BLUE;
+  // 월 첫 거래일 인덱스에만 실제 날짜 눈금
+  const tickvals=[], ticktext=[]; let prevMon=null;
+  cd.forEach((d,i)=>{ const m=(d.date||'').slice(0,6); if(m&&m!==prevMon){prevMon=m; tickvals.push(i); ticktext.push(fmt(d.date));} });
+  // 최고·최저 위치
+  let hiI=0,loI=0; cd.forEach((d,i)=>{if(d.h===hi)hiI=i; if(d.l===lo)loI=i;});
+  const hiPct=((cur-hi)/hi*100).toFixed(2), loPct=((cur-lo)/lo*100).toFixed(2);
+  const trace={
+    x, open:cd.map(d=>d.o), high:cd.map(d=>d.h), low:cd.map(d=>d.l), close:cd.map(d=>d.c),
+    type:'candlestick',
+    increasing:{line:{color:RED}, fillcolor:RED},
+    decreasing:{line:{color:BLUE}, fillcolor:BLUE},
+    text:cd.map(d=>d.date?fmt(d.date):''), hoverinfo:'text+y',
+  };
+  const layout={
+    height:520, margin:{l:8,r:70,t:16,b:30},
+    paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)',
+    showlegend:false, dragmode:false, hovermode:'x',
+    font:{family:"'Apple SD Gothic Neo',sans-serif"},
+    xaxis:{ tickmode:'array', tickvals, ticktext, range:[-0.6, cd.length-0.4],
+            tickfont:{size:11,color:'#9299ab'}, showgrid:true, gridcolor:'#f1f3f7',
+            rangeslider:{visible:false}, fixedrange:true },
+    yaxis:{ side:'right', range:[lo-pad,hi+pad], tickformat:',.2f',
+            tickfont:{size:11,color:'#9299ab'}, showgrid:true, gridcolor:'#f1f3f7', fixedrange:true },
+    shapes:[{ type:'line', xref:'paper', x0:0, x1:1, y0:cur, y1:cur,
+              line:{color:tagCol, width:1, dash:'dot'} }],   // 현재가 기준선
+    annotations:[
+      { xref:'paper', x:1, xanchor:'left', y:cur, text:f2(cur), showarrow:false,
+        bgcolor:tagCol, font:{size:11,color:'#fff'}, borderpad:3 },
+      { x:x[hiI], y:hi, text:`최고 ${f2(hi)} (${hiPct}%)`, showarrow:true, arrowcolor:'#8a90a2',
+        arrowhead:2, ay:-20, font:{size:11,color:'#7b8194'} },
+      { x:x[loI], y:lo, text:`최저 ${f2(lo)} (+${loPct}%)`, showarrow:true, arrowcolor:'#8a90a2',
+        arrowhead:2, ay:20, font:{size:11,color:'#7b8194'} },
+    ],
+  };
+  Plotly.react(box, [trace], layout, {displayModeBar:false, responsive:true});
+}
 
-/* ---------- infobar & MA legend ---------- */
-(function(){
-  const d=cd[N-1];
-  const items=[['시',d.o,'up'],['고',d.h,'up'],['저',d.l,'down'],['종',cur, up?'up':'down']];
-  let s=items.map(([k,val,cl])=>`<span class="it"><span class="k">${k}</span><span class="val ${cl==='up'?'up-c':'down-c'}">${f2(val)}</span></span>`).join('');
-  s+=`<span class="it"><span class="val ${up?'up-c':'down-c'}">${up?'▲':'▼'} ${f2(Math.abs(cur-prevClose))} ${up?'+':''}${CHG.toFixed(2)}%</span></span>`;
-  s+=`<span class="it"><span class="k">거</span><span class="val">${won(d.v)}</span></span>`;
-  document.getElementById('infobar').innerHTML=s;
-
-  const legs=[['5',MA5,'--ma5'],['20',MA20,'--ma20'],['60',MA60,'--ma60'],['120',MA120,'--ma120']];
-  let m=`<span class="lb">이동평균</span>`;
-  m+=legs.map(([n,,c])=>`<span style="color:var(${c});font-weight:800">${n}</span>`).join(' ');
-  m+='&nbsp;&nbsp;';
-  m+=legs.map(([n,arr,c],i)=>`<span class="ma-i"><span class="dash" style="background:var(${c})"></span><span style="color:var(${c})">MA${i+1}</span> <span class="w">${f2(lastMA(arr))}</span></span>`).join('');
-  document.getElementById('malegend').innerHTML=m;
-})();
-
-/* ---------- main chart ---------- */
-(function(){
-  const W=1000,H=560,pL=8,pR=88;
-  const pT=28,pB=376, vT=402,vB=506, xY=528;
-  const plotW=W-pL-pR, sp=plotW/N, cw=Math.max(1.6,sp*0.62);
+/* ---------- main chart 폴백 (Plotly 미로드 시 손그림 SVG) ---------- */
+function renderMainChartSVG(){
+  const W=1000,pL=8,pR=88, pT=28,pB=500, xY=525;
+  const n=cd.length, plotW=W-pL-pR, sp=plotW/n, cw=Math.max(1.6,sp*0.62);
   const cx=i=>pL+(i+0.5)*sp;
-  const hi=Math.max(...cd.map(d=>d.h)), lo=Math.min(...cd.map(d=>d.l)), padp=(hi-lo)*0.06;
+  const hi=Math.max(...cd.map(d=>d.h)), lo=Math.min(...cd.map(d=>d.l)), padp=(hi-lo)*0.06||1;
   const yHi=hi+padp, yLo=lo-padp, Yp=v=>pT+(yHi-v)/(yHi-yLo)*(pB-pT);
-  const mv=Math.max(...cd.map(d=>d.v)), Yv=v=>vB-v/mv*(vB-vT);
   const RED='#e2504e',BLUE='#4b7fd6', AX='var(--axis)';
   let s='';
 
-  // month vertical gridlines + labels
-  const seg=N/7;
-  for(let k=0;k<7;k++){const i=Math.round(k*seg), gx=cx(i);
-    s+=`<line x1="${gx.toFixed(1)}" y1="${pT}" x2="${gx.toFixed(1)}" y2="${vB}" stroke="#f1f3f7" stroke-width="1"/>`;
-    s+=`<text class="chart-txt" x="${gx.toFixed(1)}" y="${xY}" text-anchor="middle">${k===0?'2026':(k+1)+'월'}</text>`;}
+  // 월 첫 거래일 세로선 + 실제 날짜 라벨 (데이터에 있는 각 월의 첫 봉)
+  let prevMon=null;
+  cd.forEach((d,i)=>{
+    const mon=(d.date||'').slice(0,6);
+    if(!mon || mon===prevMon) return;
+    prevMon=mon; const gx=cx(i);
+    s+=`<line x1="${gx.toFixed(1)}" y1="${pT}" x2="${gx.toFixed(1)}" y2="${pB}" stroke="#f1f3f7" stroke-width="1"/>`;
+    s+=`<text class="chart-txt" x="${gx.toFixed(1)}" y="${xY}" text-anchor="middle">${d.date.slice(0,4)}.${d.date.slice(4,6)}.${d.date.slice(6,8)}</text>`;
+  });
 
   // price y grid + labels
   const step=niceStep((yHi-yLo)/4.2);
@@ -328,11 +323,6 @@ chEl.textContent=`${up?'▲':'▼'} ${won(Math.abs(cur-prevClose))} (${up?'+':''
     const yt=Yp(Math.max(d.o,d.c)), yb=Yp(Math.min(d.o,d.c));
     s+=`<line x1="${X.toFixed(1)}" y1="${Yp(d.h).toFixed(1)}" x2="${X.toFixed(1)}" y2="${Yp(d.l).toFixed(1)}" stroke="${col}" stroke-width="1"/>`;
     s+=`<rect x="${(X-cw/2).toFixed(1)}" y="${yt.toFixed(1)}" width="${cw.toFixed(1)}" height="${Math.max(.8,yb-yt).toFixed(1)}" fill="${col}"/>`;});
-
-  // MA lines
-  const maLine=(arr,col)=>{let pts=[];arr.forEach((v,i)=>{if(v!=null)pts.push(cx(i).toFixed(1)+','+Yp(v).toFixed(1));});
-    return `<polyline points="${pts.join(' ')}" fill="none" stroke="${col}" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/>`;};
-  s+=maLine(MA120,'#8b74e8')+maLine(MA60,'#f0961e')+maLine(MA20,'#e0503f')+maLine(MA5,'#22b26b');
 
   // high / low markers
   let hiI=0,loI=0; cd.forEach((d,i)=>{if(d.h===hi)hiI=i; if(d.l===lo)loI=i;});
@@ -349,49 +339,36 @@ chEl.textContent=`${up?'▲':'▼'} ${won(Math.abs(cur-prevClose))} (${up?'+':''
   s+=`<path d="M${(W-pR).toFixed(1)},${cyv.toFixed(1)} l7,-9 h${pR-9} v18 h-${pR-9} Z" fill="${tagCol}"/>`;
   s+=`<text x="${(W-pR/2+3).toFixed(1)}" y="${(cyv+4).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff">${f2(cur)}</text>`;
 
-  // volume bars + y labels
-  const vstep=niceStep(mv/2.2);
-  for(let t=vstep;t<=mv;t+=vstep){const gy=Yv(t);
-    s+=`<line x1="${pL}" y1="${gy.toFixed(1)}" x2="${W-pR}" y2="${gy.toFixed(1)}" stroke="#f4f6f9" stroke-width="1"/>`;
-    const lbl=t>=1e6?(t/1e6).toFixed(2)+'m':(t/1e3).toFixed(0)+'k';
-    s+=`<text class="chart-txt" x="${W-pR+8}" y="${(gy+4).toFixed(1)}">${lbl}</text>`;}
-  cd.forEach((d,i)=>{const X=cx(i), u=d.c>=d.o;
-    s+=`<rect x="${(X-cw/2).toFixed(1)}" y="${Yv(d.v).toFixed(1)}" width="${cw.toFixed(1)}" height="${(vB-Yv(d.v)).toFixed(1)}" fill="${u?'#e79a99':'#a6bde6'}"/>`;});
+  // 축선
+  s+=`<line x1="${(W-pR).toFixed(1)}" y1="${pT}" x2="${(W-pR).toFixed(1)}" y2="${pB}" stroke="${AX}" stroke-width="1.3"/>`;
+  s+=`<line x1="${pL}" y1="${pB}" x2="${W}" y2="${pB}" stroke="${AX}" stroke-width="1.3"/>`;
 
-  // ===== 축 구분선 (참고 이미지 색상/굵기) =====
-  s+=`<line x1="${(W-pR).toFixed(1)}" y1="${pT}" x2="${(W-pR).toFixed(1)}" y2="${vB}" stroke="${AX}" stroke-width="1.3"/>`;  // 세로: y축 ↔ 차트영역 (끝까지)
-  s+=`<line x1="${pL}" y1="${pB}" x2="${W}" y2="${pB}" stroke="${AX}" stroke-width="1.3"/>`;                  // 가로: 캔들 ↔ 거래량 (y축 라벨영역까지 연장)
-  s+=`<line x1="${pL}" y1="${vB}" x2="${W}" y2="${vB}" stroke="${AX}" stroke-width="1.3"/>`;                  // 가로: 거래량 ↔ x축 (y축 라벨영역까지 연장)
-
-  document.getElementById('mainchart').innerHTML=s;
-})();
-
-/* ---------- sub: flow / disparity ---------- */
-function renderSub(kind){
-  const W=1000,H=130,pL=8,pR=88, plotW=W-pL-pR, sp=plotW/N, cx=i=>pL+(i+0.5)*sp, cw=Math.max(1.6,sp*0.62);
-  const svg=document.getElementById('sub'), AX='var(--axis)';
-  let frame=`<line x1="${W-pR}" y1="6" x2="${W-pR}" y2="${H-8}" stroke="${AX}" stroke-width="1.3"/>`;
-  if(kind==='flow'){
-    const mx=Math.max(...cd.map(d=>Math.abs(d.flow)))||1, y0=H/2;
-    let s=frame+`<line x1="${pL}" y1="${y0}" x2="${W-pR}" y2="${y0}" stroke="#e6e9f1" stroke-width="1"/>`;
-    s+=`<text class="chart-txt" x="${W-pR+8}" y="${y0-2}">순유입</text><text class="chart-txt" x="${W-pR+8}" y="${y0+12}">순유출</text>`;
-    cd.forEach((d,i)=>{const X=cx(i), u=d.flow>=0, col=u?'#e2504e':'#4b7fd6';
-      const bh=Math.abs(d.flow)/mx*(H/2-10), by=u?y0-bh:y0;
-      s+=`<rect x="${(X-cw/2).toFixed(1)}" y="${by.toFixed(1)}" width="${cw.toFixed(1)}" height="${bh.toFixed(1)}" fill="${col}"/>`;});
-    svg.innerHTML=s;
-  }else{
-    const vals=cd.map(d=>d.disp), mn=Math.min(...vals,0),mx=Math.max(...vals,0),rngv=(mx-mn)||1;
-    const Y=v=>10+(mx-v)/rngv*(H-24), X=i=>cx(i);
-    const pts=vals.map((v,i)=>X(i).toFixed(1)+','+Y(v).toFixed(1)).join(' ');
-    svg.innerHTML=frame+`<line x1="${pL}" y1="${Y(0).toFixed(1)}" x2="${W-pR}" y2="${Y(0).toFixed(1)}" stroke="#9aa2b5" stroke-width="1" stroke-dasharray="4 3"/>
-      <text class="chart-txt" x="${W-pR+8}" y="${(Y(mx)+4).toFixed(1)}">${mx.toFixed(2)}%</text>
-      <text class="chart-txt" x="${W-pR+8}" y="${(Y(mn)+4).toFixed(1)}">${mn.toFixed(2)}%</text>
-      <polyline points="${pts}" fill="none" stroke="#7a5cff" stroke-width="1.8"/>`;
-  }
+  document.getElementById('mainchart').innerHTML='<svg viewBox="0 0 1000 560" style="width:100%;min-width:840px;display:block">'+s+'</svg>';
 }
-function setSub(kind,btn){document.querySelectorAll('#subToggle button').forEach(b=>b.classList.remove('active'));
-  btn.classList.add('active');document.getElementById('subCap').textContent=kind==='flow'?'순자금 유입':'괴리율';renderSub(kind);}
-renderSub('flow');
+
+/* ---------- 전체 렌더 & 실데이터 로드 (선택 종목, /api/v1/etf-trend 일봉 고정) ---------- */
+function renderChart(){ renderMainChart(); }
+
+async function loadTrend(){
+  try{
+    const res=await fetch(`/api/v1/etf-trend?period=D&code=${encodeURIComponent(CODE)}`);
+    if(!res.ok) throw 0;
+    const d=await res.json(); const bars=d.bars||[];
+    if(!bars.length) throw 0;
+    cd = bars.map(b=>({date:b.date, o:b.o, h:b.h, l:b.l, c:b.c, v:b.v}));
+    const pr=d.price||{}, px=parseFloat(pr.현재가)||cd[cd.length-1].c, vrss=parseFloat(pr.전일대비)||0;
+    cur=cd[cd.length-1].c; CHG=parseFloat(pr.등락률)||0; up=CHG>=0; prevClose=px-vrss;
+    computeDerived();
+    renderHero(pr.종목명||NAME, won(px), won(Math.abs(vrss)), CHG.toFixed(2), up);
+    renderChart();
+  }catch(e){ /* 실패(파일로 열기·백엔드 미연결) → 폴백 화면 유지 */ }
+}
+
+/* ---------- boot: 폴백 먼저 렌더 → 실데이터로 덮어씀 ---------- */
+buildFakeCd(); computeDerived();
+renderHero(NAME, won(cur), won(Math.abs(cur-prevClose)), CHG.toFixed(2), up);
+renderChart();
+loadTrend();   // 선택 종목(CODE) 일봉 실데이터
 
 /* ---------- 기본정보 ---------- */
 (function(){
@@ -413,43 +390,31 @@ renderSub('flow');
     `<div class="cell${k==='업종'?' span2':''}"><div class="k">${k}</div><div class="val">${v}</div></div>`).join('');
 })();
 
-/* ---------- 구성종목 ---------- */
-const POOLC=['삼성전자','SK하이닉스','LG에너지솔루션','삼성바이오로직스','현대차','POSCO홀딩스','NAVER','기아','셀트리온','KB금융','삼성SDI','카카오'];
-let CONS=[];
-(function(){
-  const r2=rng(NAME+'_c'), k=24;   // 데모용으로 넉넉히(페이징 확인)
-  let raw=[],sum=0; for(let i=0;i<k;i++){const w=(k-i)+r2()*2; raw.push(w); sum+=w;}
-  for(let i=0;i<k;i++){const c=+(((r2()-0.55)*9)).toFixed(2), pr=Math.round(20000+r2()*180000);
-    CONS.push({n:POOLC[i%POOLC.length], w:+(raw[i]/sum*100).toFixed(1), c, pr});}
-})();
-const CON_PAGE=8; let conShown=0, CONVIEW=[];
-// ETF 랭킹 TOP5 디자인 (번호+종목명 / 현재가+대비) — 일반종목이라 운용사·배지·헤더 없음, sub엔 비중
-function conRowHtml(c,i){
-  const u=c.c>=0, amt=Math.round(c.pr*c.c/100), cls=u?'up-c':'down-c';
-  return `<div class="listrow">
-    <div class="l">
-      <div class="rk${i===0?' top':''}">${i+1}</div>
-      <div><div class="t">${c.n}</div><div class="s">비중 ${c.w.toFixed(1)}%</div></div>
-    </div>
-    <div class="r"><div class="p ${cls}">${won(c.pr)}</div>
-      <div class="c ${cls}">${u?'▲':'▼'}${won(Math.abs(amt))} (${u?'+':''}${c.c.toFixed(2)}%)</div></div>
+/* ---------- 구성종목 (KIS inquire-component-stock-price, 비중순) ---------- */
+function conRow(s){
+  const up=s.등락률>0, dn=s.등락률<0, cls=up?'up-c':dn?'down-c':'';
+  const arw=up?'▲':dn?'▼':'−';
+  return `<div class="lrow">
+    <div><div class="nm">${s.종목명}</div><div class="meta">${s.종목코드}</div></div>
+    <div class="num">${(s.비중||0).toFixed(2)}%</div>
+    <div class="c-price"><div class="pr">${won(s.현재가)}</div>
+      <div class="chg ${cls}">${arw} ${Math.abs(s.등락률).toFixed(2)}%</div></div>
   </div>`;
 }
-function renderConList(){   // 정렬 콤보 변경 → 처음부터 다시
-  const by=document.getElementById('conSort').value;                 // c=등락률순, w=투자비중순
-  CONVIEW=[...CONS].sort((a,b)=> by==='c' ? b.c-a.c : b.w-a.w);
-  conShown=0; document.getElementById('conListBody').innerHTML=''; conLoadMore();
+async function loadStocks(){
+  const body=document.getElementById('conListBody');
+  try{
+    const res=await fetch(`/api/v1/etf-stocks?code=${encodeURIComponent(CODE)}`);
+    if(!res.ok) throw 0;
+    const d=await res.json(); const items=(d.items||[]).filter(x=>x.종목명);
+    if(!items.length) throw 0;
+    items.sort((a,b)=>(b.비중||0)-(a.비중||0));
+    body.innerHTML=items.map(conRow).join('');
+  }catch(e){
+    body.innerHTML='<div class="lrow"><div class="nm" style="color:var(--muted);font-weight:700">구성종목을 불러오는 중… (localhost:8080)</div><div></div><div></div></div>';
+  }
 }
-function conLoadMore(){     // 더보기 → 다음 페이지 append
-  const next=CONVIEW.slice(conShown, conShown+CON_PAGE);
-  document.getElementById('conListBody').insertAdjacentHTML('beforeend',
-    next.map((c,j)=>conRowHtml(c, conShown+j)).join(''));
-  conShown+=next.length;
-  document.getElementById('conMoreBtn').style.display = conShown<CONVIEW.length ? '' : 'none';
-}
-renderConList();           // 첫 렌더
-
-/* (구성종목 파이/막대 차트는 리스트+정렬 콤보로 대체되어 제거됨) */
+loadStocks();   // 선택 종목(CODE)의 구성종목 실데이터
 </script>
 </body>
 </html>

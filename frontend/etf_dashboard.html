@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>ETF Dashboard</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
 <style>
   :root{
     --up:#e2504e; --down:#4b7fd6;
@@ -57,10 +58,6 @@
   .chg{font-size:17px;font-weight:800;margin-top:8px;}
   .ts{color:var(--muted);font-size:12px;margin-top:4px;text-align:right;}
   .chartbox{background:#eef2fb;border-radius:12px;padding:12px 8px 6px;margin-top:12px;}
-  .statbar{display:flex;background:#eef1f7;border-radius:10px;margin-top:12px;overflow:hidden;}
-  .statbar div{flex:1;text-align:center;padding:9px 4px;font-size:12px;color:#6b7183;border-right:1px solid #dfe3ee;}
-  .statbar div:last-child{border-right:none;}
-  .statbar b{display:block;font-size:14px;margin-top:3px;}
   .idxlist{border-left:1px solid var(--line);}
   .idxrow{display:flex;justify-content:space-between;align-items:center;
     padding:10.5px 6px 10.5px 16px;border-bottom:1px solid var(--line);font-size:14px;}
@@ -104,7 +101,9 @@
     padding:2px 7px;border-radius:6px;margin-left:6px;vertical-align:middle;}
   .lev{display:inline-block;background:#eef0ff;color:var(--accent);font-size:11px;font-weight:800;
     padding:2px 7px;border-radius:6px;margin-left:5px;vertical-align:middle;}
-  .listrow{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);}
+  .listrow{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);transition:background .12s;border-radius:8px;}
+  .listrow.picked{background:#2b3040;padding-left:8px;padding-right:8px;}
+  .listrow.picked *{color:#fff!important;}
   .listrow:last-child{border-bottom:none;}
   .listrow .l{display:flex;align-items:center;gap:12px;}        /* 번호 + 종목정보 */
   .listrow .l .t{font-size:14px;font-weight:800;}
@@ -142,7 +141,6 @@
         <div class="bignum">5,663.24</div>
         <div class="chg down-c">▼ 359.88 (-5.98%)</div>
         <div class="chartbox" id="idxChart"></div>
-        <div class="statbar" id="idxStat"></div>
       </div>
 
       <div class="idxlist">
@@ -154,13 +152,9 @@
     </div>
 
     <div class="card">
-      <div class="plus">+</div>
+      <div class="plus" onclick="location.href='etf_explorer.html?asset='+encodeURIComponent('주식')+'&cls=region'">+</div>
       <div class="maphead">
         <h2 id="mapTitle">세계 지역별 등락률</h2>
-        <div class="toggle" id="assetToggle" style="margin-right:34px;">
-          <button class="active" onclick="setAsset('주식',this)">주식</button>
-          <button onclick="setAsset('채권',this)">채권</button>
-        </div>
       </div>
       <div class="mapwrap">
         <svg viewBox="0 6 640 252" width="100%" id="worldmap">
@@ -189,22 +183,17 @@
   <div class="grid3">
     <!-- 투자자별 매매동향 (ETF) -->
     <div class="card">
-      <div class="plus">+</div>
       <h2>투자자별 매매동향 <span style="font-size:13px;color:var(--muted);font-weight:700;">· ETF</span></h2>
       <table class="tradetbl">
         <thead><tr><th>구분</th><th>매도</th><th>매수</th><th>순매수</th></tr></thead>
-        <tbody>
-          <tr><td>기관</td><td>3,842</td><td>4,517</td><td class="up-c">+675</td></tr>
-          <tr><td>외국인</td><td>5,109</td><td>4,231</td><td class="down-c">-878</td></tr>
-          <tr><td>개인</td><td>2,987</td><td>3,190</td><td class="up-c">+203</td></tr>
-        </tbody>
+        <tbody id="tradeBody"><!-- JS가 /api/v1/investor 로 채움 --></tbody>
       </table>
       <div style="font-size:11px;color:var(--muted);margin-top:12px;text-align:right;">단위 : 십억원 · ETF 전체 · 20분 지연</div>
     </div>
 
     <!-- ETF 랭킹 (선택 토글) -->
     <div class="card">
-      <div class="plus">+</div>
+      <div class="plus" onclick="goRankExplorer()">+</div>
       <h2>ETF 랭킹 TOP5</h2>
       <div class="tabs" id="rankTabs">
         <button class="tab active" onclick="loadRank('updown',this)">등락률</button>
@@ -217,7 +206,7 @@
 
     <!-- 신규상장종목 -->
     <div class="card">
-      <div class="plus">+</div>
+      <div class="plus" onclick="location.href='etf_explorer.html?sort='+encodeURIComponent('등락률')">+</div>
       <select id="ipoDate" class="delay" onchange="loadIpo(this.value)">
         <option value="20260728">2026.07.28</option>
         <option value="20260731">2026.07.31</option>
@@ -230,12 +219,9 @@
 
   <!-- ===== BOTTOM: TREEMAP ===== -->
   <div class="card full" style="margin-top:22px;">
+    <div class="plus" onclick="location.href='etf_explorer.html?asset='+encodeURIComponent('주식')+'&cls=sector'">+</div>
     <div class="tmtop">
-      <h2>ETF 시장 트리맵</h2>
-      <div class="toggle" id="tmToggle">
-        <button class="active" onclick="loadTreemap('sector',this)">테마별</button>
-        <button onclick="loadTreemap('manager',this)">운용사별</button>
-      </div>
+      <h2>ETF 시장 트리맵 <span style="font-size:13px;color:var(--muted);font-weight:700;">· 테마별</span></h2>
     </div>
     <div class="treemap" id="treemap"></div>
   </div>
@@ -260,10 +246,28 @@ const MARKETS={
   ]
 };
 let curAsset='주식';
+/* 세계지도 국가 위치 (등락률 값은 DB /api/region-returns 에서) */
+const REGION_POS = {
+  '미국':{x:178,y:92}, '유럽':{x:330,y:72}, '한국':{x:548,y:80}, '중국':{x:500,y:120},
+  '일본':{x:585,y:104}, '인도':{x:459,y:130}, '브라질':{x:236,y:205},
+  '호주':{x:585,y:222}, '영국':{x:312,y:62}, '독일':{x:345,y:82},
+};
+let REGION_DATA = {};   // {국가: 등락률} — /api/region-returns 결과
+async function loadRegions(){
+  try{
+    const res = await fetch('/api/region-returns');
+    if(res.ok) REGION_DATA = await res.json();
+  }catch(e){ console.warn('지역 등락률 조회 실패', e); }
+  renderMarkers();
+}
 function renderMarkers(){
   const g=document.getElementById('markers');
+  // DB값이 있으면 국가명→위치 매칭해서 그리고, 없으면(조회 실패) 하드코딩 폴백
+  const list = Object.keys(REGION_DATA).length
+    ? Object.entries(REGION_DATA).filter(([n])=>REGION_POS[n]).map(([n,c])=>({n, c, ...REGION_POS[n]}))
+    : MARKETS['주식'];
   let s='';
-  MARKETS[curAsset].forEach(m=>{
+  list.forEach(m=>{
     const up=m.c>=0, col=up?'#e2504e':'#4b7fd6';
     const w=Math.max(50,m.n.length*11+30);
     const txt=(up?'▲':'▼')+' '+Math.abs(m.c).toFixed(2)+'%';
@@ -303,10 +307,17 @@ function setAsset(a,btn){
   document.getElementById('bondchart').style.display = stock?'none':'';
   if(stock) renderMarkers(); else renderBondChart();
 }
-renderMarkers();
+loadRegions();
 
 /* ===== ETF 랭킹 (실데이터 API) ===== */
+let rankBy='updown';
+// + 버튼 → 탐색으로 이동, 현재 선택한 정렬만 연동 (필터는 모두 전체)
+function goRankExplorer(){
+  const m={updown:'등락률', volume:'거래량', nav:'순자산총액'};
+  location.href='etf_explorer.html?sort='+encodeURIComponent(m[rankBy]||'등락률');
+}
 async function loadRank(by, btn){
+  rankBy=by;
   document.querySelectorAll('#rankTabs .tab').forEach(b=>b.classList.remove('active'));
   if(btn) btn.classList.add('active');
   const body=document.getElementById('rankBody');
@@ -355,10 +366,34 @@ async function loadTreemap(by, btn){
     renderTreemap();
   }catch(e){ document.getElementById('treemap').innerHTML='<div class="ipo-empty">데이터를 불러오지 못했습니다</div>'; }
 }
+// 칸 크기=순자산총액, 색=등락률(빨강↑/파랑↓), 글자색은 밝기 따라 대비
+function tmTextColor(c){const mag=Math.min(Math.abs(c)/8,1);const l=90-mag*45;return l>66?'#2b3040':'#ffffff';}
 function renderTreemap(){
   const box=document.getElementById('treemap');
+  if(!tmData.length) return;
+  if(typeof Plotly==='undefined'){ renderTreemapSVG(box); return; }   // Plotly 미로드 → SVG 폴백
+  const it=tmData;
+  const trace={
+    type:'treemap',
+    labels: it.map(d=>d.name), parents: it.map(()=>''), values: it.map(d=>d.value),
+    marker:{ colors: it.map(d=>tmColor(d.change)), line:{width:1.5, color:'#ffffff'} },
+    customdata: it.map(d=> (d.change>=0?'▲':'▼')+' '+Math.abs(d.change).toFixed(1)+'%'),
+    texttemplate:'<b>%{label}</b><br>%{customdata}', textposition:'top left',
+    textfont:{ color: it.map(d=>tmTextColor(d.change)), size:13, family:"'Apple SD Gothic Neo',sans-serif" },
+    hovertemplate:'%{label}<br>순자산 %{value:,.0f}<br>%{customdata}<extra></extra>',
+    tiling:{pad:3}, sort:true,
+  };
+  const layout={ margin:{l:0,r:0,t:0,b:0}, height:380, paper_bgcolor:'rgba(0,0,0,0)',
+    font:{family:"'Apple SD Gothic Neo',sans-serif"} };
+  Plotly.newPlot(box, [trace], layout, {displayModeBar:false, responsive:true});
+  box.on('plotly_click', ev=>{ if(!ev.points||!ev.points[0]) return;   // 업종 클릭 → 탐색(주식·업종별·트리맵) + 해당 업종 조회
+    location.href='etf_explorer.html?asset='+encodeURIComponent('주식')+'&cls=sector&view=treemap&pick='+encodeURIComponent(ev.points[0].label);
+  });
+}
+// Plotly 미로드 시 폴백 — 기존 SVG squarify
+function renderTreemapSVG(box){
   const W=box.clientWidth, H=box.clientHeight;
-  if(!W||!tmData.length) return;
+  if(!W) return;
   box.innerHTML=squarify(tmData, W, H).map(t=>{
     const up=t.change>=0;
     const showName=t.w>=34 && t.h>=26, showPct=t.w>=54 && t.h>=52;
@@ -369,15 +404,14 @@ function renderTreemap(){
   }).join('');
 }
 let tmTimer; window.addEventListener('resize', ()=>{ clearTimeout(tmTimer); tmTimer=setTimeout(()=>{ if(tmData.length) renderTreemap(); },150); });
-loadTreemap('sector', document.querySelector('#tmToggle button'));
+loadTreemap('sector');   // 테마별(업종)만 표시
 
 function goStep(name){alert('▶ 다음 단계로 이동: '+name+'\n\n(프로토타입 — 실제 화면 전환은 다음 step에서 연결)');}
 
-/* ===== 지수 (클릭 시 해당 지수 차트 표시) =====
-   상한가~하한가(statbar)는 KOSPI/KOSDAQ만. 그 외엔 숨기고 차트를 확대. */
+/* ===== 지수 (클릭 시 해당 지수 차트 표시) — 초기 폴백값, 실데이터 로드 시 덮어씀 ===== */
 const INDEX={
-  'KOSPI':          {price:5663.24,  chg:-5.98, statbar:{upl:0,up:41,flat:3,down:856,downl:0}},
-  'KOSDAQ':         {price:662.68,   chg:-6.12, statbar:{upl:0,up:120,flat:8,down:1451,downl:2}},
+  'KOSPI':          {price:5663.24,  chg:-5.98},
+  'KOSDAQ':         {price:662.68,   chg:-6.12},
   'DOW':            {price:41208.30, chg:-1.84},
   'S&P500':         {price:5472.10,  chg:-2.11},
   'NASDAQ':         {price:17344.60, chg:-2.73},
@@ -402,12 +436,47 @@ function genSeries(price,chg){
   for(let i=0;i<n;i++){ const t=i/(n-1); pts.push(prev+(price-prev)*t+(rnd()-0.5)*Math.abs(price-prev)*0.9); }
   pts[0]=prev; pts[n-1]=price; return pts;
 }
+// 지수 차트 — Plotly (미로드 시 아래 SVG 폴백)
 function renderIndexChart(name){
-  const d=INDEX[name], hasStat=(name==='KOSPI'||name==='KOSDAQ');
+  const box=document.getElementById('idxChart');
+  if(typeof Plotly==='undefined'){ renderIndexChartSVG(name); return; }
+  const d=INDEX[name];
   const real=REAL_SERIES[name];
   const ser = real ? real.map(p=>p.price) : genSeries(d.price,d.chg);
   const times = real ? real.map(p=>p.time) : null;
-  const W=340, H=hasStat?130:186;
+  const H=186, up=d.chg>=0, col=up?'#e2504e':'#4b7fd6';
+  const prev=real ? ser[0] : d.price/(1+d.chg/100);
+  const lo=Math.min(...ser,prev), hi=Math.max(...ser,prev), sp=(hi-lo)||Math.abs(hi)*0.01||1;
+  const n=ser.length, x=ser.map((_,i)=>i);
+  const tickIdx=[0, Math.round((n-1)*0.36), Math.round((n-1)*0.63), n-1];
+  const tickText = times ? tickIdx.map(i=>times[i]) : ['09:00','11:00','13:00','15:00'];
+  const trace={
+    x, y:ser, type:'scatter', mode:'lines',
+    line:{color:col, width:2, shape:'linear'},
+    fill:'tozeroy', fillcolor: up?'rgba(226,80,78,.10)':'rgba(75,127,214,.10)',
+    hovertemplate:'<b>%{y:,.2f}</b><extra></extra>',
+  };
+  const layout={
+    height:H-10, margin:{l:40,r:8,t:8,b:18},
+    paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)',
+    showlegend:false, hovermode:'x',
+    font:{family:"'Apple SD Gothic Neo',sans-serif"},
+    xaxis:{ tickmode:'array', tickvals:tickIdx, ticktext:tickText,
+            tickfont:{size:9,color:'#9aa2b5'}, showgrid:false, zeroline:false, showline:false, fixedrange:true },
+    yaxis:{ range:[lo-sp*0.2, hi+sp*0.2], tickformat: hi>=1000?',.0f':',.2f',
+            tickfont:{size:9,color:'#9aa2b5'}, nticks:3, showgrid:false, zeroline:false, fixedrange:true },
+    shapes:[{ type:'line', xref:'paper', x0:0, x1:1, y0:prev, y1:prev,
+              line:{color:'#cdd6e8', width:1, dash:'dot'} }],   // 전일 종가 기준선
+  };
+  Plotly.react(box, [trace], layout, {displayModeBar:false, responsive:true});
+}
+// Plotly 미로드 시 폴백 — 기존 손그림 SVG
+function renderIndexChartSVG(name){
+  const d=INDEX[name];
+  const real=REAL_SERIES[name];
+  const ser = real ? real.map(p=>p.price) : genSeries(d.price,d.chg);
+  const times = real ? real.map(p=>p.time) : null;
+  const W=340, H=186;
   const lo=Math.min(...ser), hi=Math.max(...ser), sp=(hi-lo)||Math.abs(hi)*0.01||1;
   const min=lo-sp*0.2, max=hi+sp*0.2, L=34,R=8,T=14,B=18;
   const px=i=>L+i/(ser.length-1)*(W-L-R), py=v=>T+(1-(v-min)/(max-min))*(H-T-B);
@@ -435,11 +504,6 @@ function selectIndex(name){
   const c=document.querySelector('.chg');
   c.className='chg '+(up?'up-c':'down-c');
   c.textContent=`${up?'▲':'▼'} ${chgAbs.toLocaleString('en-US',{maximumFractionDigits:2})} (${up?'+':''}${d.chg.toFixed(2)}%)`;
-  const sb=document.getElementById('idxStat'), hasStat=(name==='KOSPI'||name==='KOSDAQ');
-  sb.style.display=hasStat?'':'none';
-  if(hasStat){ const st=d.statbar;
-    sb.innerHTML=`<div>상한가<b class="up-c">↑ ${st.upl}</b></div><div>상승<b class="up-c">▲ ${st.up}</b></div>`+
-      `<div>보합<b>${st.flat}</b></div><div>하락<b class="down-c">▼ ${st.down}</b></div><div>하한가<b class="down-c">↓ ${st.downl}</b></div>`; }
   renderIndexChart(name);
 }
 function renderIndexList(){
@@ -469,14 +533,10 @@ async function loadIndex(name){
     INDEX[name] = {
       price: parseFloat(d.price),
       chg: parseFloat(d.change_rate),
-      statbar: INDEX[name].statbar,
     };
   }catch(e){ console.warn('지수 조회 실패', name, e); }
 }
 (async function refreshAllIndexes(){
-  // was가 이제 요청마다 KIS를 직접 안 부르고, 스케줄러가 미리 갱신해둔 스냅샷을
-  // 읽기만 하므로(app/main.py의 _index_snapshot) 동시에 쏴도 KIS TPS 제한과
-  // 무관하다 — 다시 Promise.all로 병렬 요청.
   await Promise.all([
     ...Object.keys(INDEX_API_CODE).map(loadIndex),
     loadIndexSeries('KOSPI'), loadIndexSeries('KOSDAQ'),   // 실제 분봉 — 국내만 지원
@@ -497,18 +557,46 @@ async function loadMarketSummary(){
 }
 loadMarketSummary();
 
+/* ===== 투자자별 매매동향 (KIS, /api/v1/investor) ===== */
+async function loadTrade(){
+  const body = document.getElementById('tradeBody');
+  try{
+    const res = await fetch('/api/v1/investor?market=ETF');
+    if(!res.ok) throw new Error();
+    const data = await res.json();
+    body.innerHTML = (data.items||[]).map(tradeRow).join('');
+  }catch(e){ body.innerHTML = '<tr><td colspan="4" class="ipo-empty">불러오지 못했습니다</td></tr>'; }
+}
+function tradeRow(r){
+  const net=r.순매수, cls=net>=0?'up-c':'down-c', sign=net>0?'+':'';
+  const fmt=n=>Math.round(Number(n)/1000).toLocaleString();   // KIS 백만원 → 십억원(표 라벨과 일치)
+  return `<tr><td>${r.투자자}</td><td>${fmt(r.매도)}</td><td>${fmt(r.매수)}</td>`+
+         `<td class="${cls}">${sign}${fmt(net)}</td></tr>`;
+}
+loadTrade();
+
 /* ===== 공통 행 렌더 (신규상장 · ETF 랭킹 공용) =====
    좌: 번호 + 종목명(+추적배수 배지) + 운용사 / 우: 종가 + 대비(등락률%)
    추적배수는 '1배'(x1)가 아닌 것만 배지로 표시 */
 function levLabel(t){return ({x2:'레버리지','-1':'인버스','-2':'인버스2X'})[t] || t;}
+// 종목 클릭 → 선택 반전 표시 후 살짝 지연하여 상세로 이동
+function clearPicked(){ document.querySelectorAll('.listrow.picked').forEach(r=>r.classList.remove('picked')); }
+function goDetail(el){
+  clearPicked();                 // 다른 종목 선택 시 기존 선택 해제 (단일 선택)
+  el.classList.add('picked');
+  setTimeout(()=>{ location.href='etf_detail.html?name='+encodeURIComponent(el.dataset.name)+'&code='+encodeURIComponent(el.dataset.code||''); }, 280);
+}
+// TOP5·신규상장 외 다른 영역 클릭 시 선택 해제
+document.addEventListener('click', e=>{ if(!e.target.closest('.listrow')) clearPicked(); });
+// 다른 화면 갔다가 뒤로 돌아올 때(bfcache 복원 포함) 선택 해제
+window.addEventListener('pageshow', clearPicked);
 function rowHtml(i, x){
   const chg  = parseFloat(x.등락률)||0, up = chg>=0;
   const price= Number(x.종가).toLocaleString();
   const diff = Math.abs(Number(x.대비)).toLocaleString();
   const cls  = up?'up-c':'down-c';
   const lev  = (x.추적배수 && x.추적배수!=='x1') ? `<span class="lev">${levLabel(x.추적배수)}</span>` : '';
-  return `<div class="listrow" data-name="${x.종목명}" style="cursor:pointer"
-       onclick="location.href='etf_detail.html?name='+encodeURIComponent(this.dataset.name)">
+  return `<div class="listrow" data-name="${x.종목명}" data-code="${x.종목코드||''}" style="cursor:pointer" onclick="goDetail(this)">
     <div class="l">
       <div class="rk${i===0?' top':''}">${i+1}</div>
       <div>
