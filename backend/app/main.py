@@ -337,6 +337,15 @@ def _run_summary_batch():
         logger.exception("시장 요약 배치 실패")
 
 
+def _initial_snapshot_then_summary():
+    """기동 직후 1회: 스냅샷을 먼저 채우고 나서 바로 요약을 시도한다.
+       예전엔 "스냅샷 갱신 후 30초 뒤에 요약 실행"처럼 고정 지연으로 순서를
+       흉내냈는데, KIS 응답이 느리면 30초 안에 스냅샷이 안 끝나 요약이 빈 채로
+       스킵되곤 했다 — 순서를 직접 강제해서 "아직 준비 안 됨" 창을 최소화한다."""
+    _refresh_index_snapshot()
+    _run_summary_batch()
+
+
 scheduler = BackgroundScheduler()
 
 
@@ -349,12 +358,8 @@ def on_startup():
     logger.info("스케줄러 시작 (지수 스냅샷 2분마다, 시장 요약 24시간마다, 분봉 적재 10분마다)")
     # 배치들이 기동 직후 동시에 KIS를 호출하면 토큰 발급이 겹쳐 실패할 수 있어 살짝 어긋나게 실행
     now = datetime.datetime.now()
-    scheduler.add_job(_refresh_index_snapshot, "date", run_date=now, id="index_snapshot_initial")
+    scheduler.add_job(_initial_snapshot_then_summary, "date", run_date=now, id="index_snapshot_initial")
     scheduler.add_job(_poll_intraday_history, "date", run_date=now + datetime.timedelta(seconds=10), id="intraday_poll_initial")
-    scheduler.add_job(
-        _run_summary_batch, "date",
-        run_date=now + datetime.timedelta(seconds=30), id="market_summary_initial",
-    )
 
 
 @app.on_event("shutdown")

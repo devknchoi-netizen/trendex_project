@@ -399,6 +399,7 @@ function renderTreemap(){
     textfont:{ color: it.map(d=>tmTextColor(d.change)), size:13, family:"'Apple SD Gothic Neo',sans-serif" },
     hovertemplate:'%{label}<br>순자산 %{value:,.0f}<br>%{customdata}<extra></extra>',
     tiling:{pad:3}, sort:true,
+    pathbar:{visible:false},   // 계층이 없는 flat 트리맵이라 루트 브레드크럼(빈 값이라 %{label} 등이 그대로 노출됨)을 숨김
   };
   const layout={ margin:{l:0,r:0,t:0,b:0}, height:380, paper_bgcolor:'rgba(0,0,0,0)',
     font:{family:"'Apple SD Gothic Neo',sans-serif"} };
@@ -570,12 +571,18 @@ function escapeHtml(s){
 }
 // Bedrock이 마크다운(#, **)을 섞어 보내서, 최소한만(굵게/제목/줄바꿈) 안전하게 HTML로 변환
 function renderMiniMarkdown(text){
-  return escapeHtml(text)
-    .split('\n')
+  // 카드에 이미 "AI 시장 요약" 제목이 있어서, 모델이 맨 앞줄에 자기 제목(# ...)을
+  // 또 붙여 보내면 중복으로 보인다 — 첫 줄이 헤더면 통째로 건너뛴다.
+  const lines = text.split('\n');
+  if(lines.length && /^#{1,6}\s+/.test(lines[0])) lines.shift();
+  while(lines.length && lines[0].trim()==='') lines.shift();
+
+  return lines
     .map(line => {
       const m = line.match(/^(#{1,6})\s+(.*)$/);
-      if(m) return `<strong style="display:block;margin:6px 0;">${m[2]}</strong>`;
-      return line.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+      const body = m ? m[2] : line;
+      const html = escapeHtml(body).replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+      return m ? `<strong style="display:block;margin:6px 0;">${html}</strong>` : html;
     })
     .join('<br>');
 }
