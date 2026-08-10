@@ -12,13 +12,13 @@ commonLabels:
 images:
 - name: API_IMAGE
   newName: 827913617635.dkr.ecr.ap-southeast-1.amazonaws.com/trendx2-eks-auto-dev/api
-  newTag: 98e7781d0d1d
+  newTag: a12daecbe642
 - name: BATCH_IMAGE
   newName: 827913617635.dkr.ecr.ap-southeast-1.amazonaws.com/trendx2-eks-auto-dev/batch
-  newTag: 98e7781d0d1d
+  newTag: a12daecbe642
 - name: WAS_IMAGE
   newName: 827913617635.dkr.ecr.ap-southeast-1.amazonaws.com/trendx2-eks-auto-dev/was
-  newTag: 98e7781d0d1d
+  newTag: a12daecbe642
 - name: WEB_IMAGE
   newName: 827913617635.dkr.ecr.ap-southeast-1.amazonaws.com/trendx2-eks-auto-dev/web
-  newTag: 98e7781d0d1d
+  newTag: a12daecbe642
