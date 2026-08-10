@@ -45,11 +45,27 @@ _summary_state = {"text": None, "generated_at": None}
 # 스냅샷을 계속 서빙하므로 대시보드가 KIS 장애에 흔들리지 않는다.
 _index_snapshot: dict[str, dict] = {}
 
+# 해외 지수는 KIS가 분봉을 안 주고 최근 며칠치 일봉만 준다(inquire-daily-chartprice
+# output2). 그래서 국내처럼 당일 분봉을 못 그리고, 대신 이 실제 일봉을 스냅샷과
+# 같이 캐시해뒀다가 차트에 "가짜 09~15시 랜덤워크" 대신 실제 최근 종가 추이로 보여준다.
+_overseas_series_snapshot: dict[str, list[dict]] = {}
+
 
 def _fetch_index_price_live(name: str) -> dict:
     if name in DOMESTIC_INDEX_CODES:
         return get_index_price(DOMESTIC_INDEX_CODES[name])
     return get_overseas_index_price(OVERSEAS_INDEX_CODES[name])
+
+
+def _extract_overseas_series(data: dict) -> list[dict]:
+    bars = data.get("output2") or []
+    points = [
+        {"time": f"{b['stck_bsop_date'][4:6]}/{b['stck_bsop_date'][6:8]}", "price": float(b["ovrs_nmix_prpr"])}
+        for b in bars
+        if b.get("stck_bsop_date") and b.get("ovrs_nmix_prpr")
+    ]
+    points.reverse()  # KIS는 최신순으로 주므로 날짜순(과거->현재)으로 뒤집는다
+    return points
 
 
 def _extract_price_fields(name: str, data: dict) -> dict:
@@ -75,6 +91,8 @@ def _refresh_index_snapshot():
         try:
             data = _fetch_index_price_live(name)
             _index_snapshot[name] = _extract_price_fields(name, data)
+            if name not in DOMESTIC_INDEX_CODES:
+                _overseas_series_snapshot[name] = _extract_overseas_series(data)
         except Exception:
             logger.exception("지수 스냅샷 갱신 실패(%s) — 이전 값 유지", name)
 
@@ -246,12 +264,19 @@ def _poll_intraday_history():
 
 
 @app.get("/api/v1/index/series")
-def index_series(code: str = "KOSPI"):
-    """당일 분봉 시계열. SQLite에 쌓인 오늘치를 반환하고, 아직 아무것도
-       없으면(막 기동한 경우) KIS 최근 100분 호출로 즉석 시딩한다.
-       국내 지수만 지원 — KIS 해당 엔드포인트가 국내는 분봉을, 해외는 일봉만 주기 때문."""
+def index_series(code: str = "KOSPI", *, response: Response):
+    """지수 시계열. 국내는 당일 분봉(SQLite에 쌓인 오늘치, 없으면 KIS 최근 100분
+       호출로 즉석 시딩), 해외는 KIS가 분봉을 안 주므로 최근 며칠치 일봉(스냅샷
+       캐시)을 반환한다."""
+    if code not in INDEX_CODES:
+        raise HTTPException(status_code=400, detail=f"code는 {list(INDEX_CODES)} 중 하나여야 합니다")
+
     if code not in DOMESTIC_INDEX_CODES:
-        raise HTTPException(status_code=400, detail=f"code는 {list(DOMESTIC_INDEX_CODES)} 중 하나여야 합니다")
+        points = _overseas_series_snapshot.get(code)
+        if not points:
+            response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+            return {"status": "not_ready", "reason": "일봉 스냅샷을 아직 준비 중입니다"}
+        return {"code": code, "points": points}
 
     points = load_today(code)
     if points:

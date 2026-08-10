@@ -419,15 +419,17 @@ const INDEX={
   '중국상해종합':     {price:3088.42,   chg:0.62},
 };
 const fmtIdx=v=>v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
-// 장중 시계열 — 국내 지수(KOSPI/KOSDAQ)는 KIS 실제 분봉(/api/v1/index/series), 그 외는 임시 생성(price/chg 기반 결정적 난수)
+// 시계열 — 국내 지수(KOSPI/KOSDAQ/KOSPI200)는 KIS 실제 당일 분봉, 해외 지수는 KIS가
+// 분봉을 안 줘서 실제 최근 며칠치 일봉(/api/v1/index/series)을 대신 씀. 둘 다 실패해서
+// REAL_SERIES에 아무것도 없을 때만 genSeries()로 화면이 비지 않게 임시 생성.
 const REAL_SERIES={};
-async function loadIndexSeries(name){
+async function loadIndexSeries(displayName, apiCode){
   try{
-    const res = await fetch(`/api/v1/index/series?code=${name}`);
+    const res = await fetch(`/api/v1/index/series?code=${apiCode}`);
     if(!res.ok) return;
     const d = await res.json();
-    if(d.points && d.points.length) REAL_SERIES[name]=d.points;
-  }catch(e){ console.warn('분봉 조회 실패', name, e); }
+    if(d.points && d.points.length) REAL_SERIES[displayName]=d.points;
+  }catch(e){ console.warn('시계열 조회 실패', displayName, e); }
 }
 function seeded(seed){let s=seed%2147483647; if(s<=0)s+=2147483646; return ()=>(s=s*16807%2147483647)/2147483647;}
 function genSeries(price,chg){
@@ -539,7 +541,7 @@ async function loadIndex(name){
 (async function refreshAllIndexes(){
   await Promise.all([
     ...Object.keys(INDEX_API_CODE).map(loadIndex),
-    loadIndexSeries('KOSPI'), loadIndexSeries('KOSDAQ'),   // 실제 분봉 — 국내만 지원
+    ...Object.keys(INDEX_API_CODE).map(name => loadIndexSeries(name, INDEX_API_CODE[name])),
   ]);
   renderIndexList();
   selectIndex(document.querySelector('.idxname').textContent || 'KOSPI');
