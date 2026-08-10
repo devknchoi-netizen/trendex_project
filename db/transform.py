@@ -33,6 +33,24 @@ def _classify_country(row) -> str:
     return "글로벌"
 
 
+# sise_*.csv(KRX 시세)의 숫자 필드가 "7,755"처럼 천단위 콤마가 섞인 문자열로
+# 내려온다. 콤마가 안 지워진 채로 MySQL BIGINT/DOUBLE 컬럼에 들어가면, MySQL이
+# 문자열→숫자 암묵적 변환에서 콤마를 만나는 순간 그 앞자리만 취하고 잘라버려서
+# "7,755"가 "7"로 저장되는 조용한 데이터 손상이 생긴다(에러 없이 발생 - 발견하기
+# 어려움). 병합 직후 숫자 컬럼을 전부 명시적으로 정리해서 이 문제를 막는다.
+_숫자_컬럼 = [
+    "종가", "대비", "시가", "고가", "저가", "거래량", "거래대금", "시가총액", "상장좌수",
+    "순자산가치(NAV)", "기초지수_종가", "기초지수_대비", "기초지수_등락률",
+]
+
+
+def _clean_numeric(series: pd.Series) -> pd.Series:
+    return pd.to_numeric(
+        series.astype(str).str.replace(",", "", regex=False).str.strip(),
+        errors="coerce",
+    )
+
+
 def build_etf(date: str, data_dir: str = "data") -> pd.DataFrame:
     """data/<date>/ 의 csv들을 읽어 병합·가공한 DataFrame 반환.
        date: 'YYYYMMDD' (폴더명)."""
@@ -61,6 +79,11 @@ def build_etf(date: str, data_dir: str = "data") -> pd.DataFrame:
     #    업종: 상품검색.csv의 분류체계(대분류-중분류-소분류) 중 "업종섹터"인 것만 소분류를 그대로 사용
     etf["국가"] = etf.apply(_classify_country, axis=1)
     etf["업종"] = etf["소분류"].where(etf["중분류"] == "업종섹터", "기타")
+
+    # 4-1) sise 숫자 필드의 콤마 제거 (위 설명 참고)
+    for col in _숫자_컬럼:
+        if col in etf.columns:
+            etf[col] = _clean_numeric(etf[col])
 
     # 5) 등록일 = 폴더 날짜 (어떤 날짜의 데이터인지 구분)
     etf["등록일"] = datetime.strptime(date, "%Y%m%d").date()
