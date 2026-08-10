@@ -122,22 +122,33 @@ _TM_GROUP = {
 
 
 @app.get("/api/treemap")
-def treemap(by: str = Query("sector", description="sector(테마별=업종) / manager(운용사별)")):
-    """그룹별 순자산총액(칸 크기) + 순자산 가중 등락률(색). 순자산총액 큰 순."""
+def treemap(
+    by: str = Query("sector", description="sector(테마별=업종) / manager(운용사별)"),
+    asset: str = Query(None, description="대분류로 범위 제한 (예: 주식). 미지정 시 전체 자산군"),
+):
+    """그룹별 순자산총액(칸 크기) + 순자산 가중 등락률(색). 순자산총액 큰 순.
+       asset을 주면 그 대분류로 필터링(예: explorer의 '주식' 탭 트리맵) —
+       미지정이면 대시보드처럼 전체 자산군 대상."""
     if by not in _TM_GROUP:
         raise HTTPException(status_code=400, detail="by는 sector/manager 중 하나여야 합니다")
     col = _TM_GROUP[by]
+    where = ["`등록일` = :rd", f"{col} IS NOT NULL"]
+    params = {"rd": None}
+    if asset:
+        where.append("`대분류` = :asset")
+        params["asset"] = asset
     with engine.connect() as conn:
         ref_date = conn.execute(text("SELECT MAX(`등록일`) FROM etf")).scalar()
+        params["rd"] = ref_date
         rows = conn.execute(text(f"""
             SELECT {col} AS name,
                    SUM(`순자산총액`)                                        AS value,
                    ROUND(SUM(`순자산총액`*`등락률`)/NULLIF(SUM(`순자산총액`),0), 2) AS `change`
             FROM etf
-            WHERE `등록일` = :rd AND {col} IS NOT NULL
+            WHERE {" AND ".join(where)}
             GROUP BY {col}
             ORDER BY value DESC
-        """), {"rd": ref_date}).mappings().all()
+        """), params).mappings().all()
     return {"by": by, "count": len(rows),
             "items": [{"name": r["name"], "value": int(r["value"]), "change": float(r["change"])} for r in rows]}
 
@@ -145,10 +156,10 @@ def treemap(by: str = Query("sector", description="sector(테마별=업종) / ma
 # ============ 주식 분류별 평균 등락률 (explorer) ============
 # (컬럼, 추가필터, 정렬) — by 화이트리스트로만 접근
 _STOCK_CLASS = {
-    "region": ("`국가`",       "",                                  "AVG(`등락률`) DESC"),
-    "sector": ("`업종`",       "",                                  "AVG(`등락률`) DESC"),
+    "region": ("`국가`",       "AND `대분류`='주식'",                "AVG(`등락률`) DESC"),
+    "sector": ("`업종`",       "AND `대분류`='주식'",                "AVG(`등락률`) DESC"),
     "size":   ("`소분류`",     "AND `대분류`='주식' AND `중분류`='규모'", "FIELD(`소분류`,'대형주','중형주','소형주')"),
-    "stock":  ("`기초지수명`",  "AND `중분류`='단일종목'",             "AVG(`등락률`) DESC"),
+    "stock":  ("`기초지수명`",  "AND `대분류`='주식' AND `중분류`='단일종목'", "AVG(`등락률`) DESC"),
 }
 
 

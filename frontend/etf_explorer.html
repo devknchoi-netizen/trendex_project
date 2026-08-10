@@ -257,7 +257,7 @@ const tmTextE =c=>{const m=Math.min(Math.abs(c)/8,1);const l=90-m*45;return l>66
 let sectorTM=null;
 async function loadTreemapSector(){
   if(sectorTM) return sectorTM;
-  try{ const r=await fetch('/api/treemap?by=sector'); if(!r.ok)throw 0; sectorTM=(await r.json()).items; }
+  try{ const r=await fetch('/api/treemap?by=sector&asset='+encodeURIComponent('주식')); if(!r.ok)throw 0; sectorTM=(await r.json()).items; }
   catch(e){ sectorTM=SECTORS.map(s=>({name:s.n, value:1e9+Math.abs(s.c)*1e9, change:s.c})); }
   return sectorTM;
 }
@@ -270,7 +270,8 @@ function plotTreemap(div, items, pickType){
     texttemplate:'<b>%{label}</b><br>%{customdata}', textposition:'top left',
     textfont:{ color:items.map(d=>tmTextE(d.change)), size:13, family:"'Apple SD Gothic Neo',sans-serif" },
     hovertemplate:'%{label}<br>순자산 %{value:,.0f}<br>%{customdata}<extra></extra>',
-    tiling:{pad:3}, sort:true };
+    tiling:{pad:3}, sort:true,
+    pathbar:{visible:false}, maxdepth:1 };   // flat 트리맵의 값 없는 루트 셀이 hover에 반응하던 문제 방지 (etf_dashboard.html과 동일)
   const layout={ margin:{l:0,r:0,t:0,b:0}, height:340, paper_bgcolor:'rgba(0,0,0,0)', font:{family:"'Apple SD Gothic Neo',sans-serif"} };
   Plotly.newPlot(div,[trace],layout,{displayModeBar:false,responsive:true});
   if(pickType) div.on('plotly_click', ev=>{
