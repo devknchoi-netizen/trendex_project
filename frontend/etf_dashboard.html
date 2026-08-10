@@ -385,35 +385,17 @@ async function loadTreemap(by, btn){
 }
 // 칸 크기=순자산총액, 색=등락률(빨강↑/파랑↓), 글자색은 밝기 따라 대비
 function tmTextColor(c){const mag=Math.min(Math.abs(c)/8,1);const l=90-mag*45;return l>66?'#2b3040':'#ffffff';}
+// Plotly의 treemap 트레이스는 계층이 없는(parents 전부 '') 데이터를 넣어도
+// 내부적으로 화면 전체를 덮는 보이지 않는 루트 노드를 만드는데, 타일 사이 여백
+// (tiling.pad)으로 그 루트가 hover에 그대로 노출돼서 값 없는 빈 박스가 뜨는
+// 문제를 pathbar/maxdepth/hovertext 여러 조합으로도 못 잡았다. Plotly를 아예
+// 안 쓰고, 이미 폴백용으로 있던 순수 DOM/SVG squarify 렌더러를 기본으로 쓴다 —
+// 브라우저 네이티브 title 속성이라 이런 유령 박스가 원천적으로 있을 수 없다.
 function renderTreemap(){
   const box=document.getElementById('treemap');
   if(!tmData.length) return;
-  if(typeof Plotly==='undefined'){ renderTreemapSVG(box); return; }   // Plotly 미로드 → SVG 폴백
-  const it=tmData;
-  const trace={
-    type:'treemap',
-    labels: it.map(d=>d.name), parents: it.map(()=>''), values: it.map(d=>d.value),
-    marker:{ colors: it.map(d=>tmColor(d.change)), line:{width:1.5, color:'#ffffff'} },
-    customdata: it.map(d=> (d.change>=0?'▲':'▼')+' '+Math.abs(d.change).toFixed(1)+'%'),
-    texttemplate:'<b>%{label}</b><br>%{customdata}', textposition:'top left',
-    textfont:{ color: it.map(d=>tmTextColor(d.change)), size:13, family:"'Apple SD Gothic Neo',sans-serif" },
-    // Plotly 트리맵의 hover(hovertemplate도, hovertext도, maxdepth/pathbar를 같이 써도)가
-    // 값 없는 루트 셀에서 빈 박스·미해석 템플릿을 계속 띄우는 문제가 있어서, 더 이상
-    // hover 자체를 켜지 않는다. 이름/등락률은 이미 타일 위에 항상 표시되고 있어서
-    // hover로만 보여주던 순자산 숫자만 빠짐(허용 가능한 트레이드오프).
-    hoverinfo:'skip',
-    tiling:{pad:3}, sort:true,
-    pathbar:{visible:false},
-    maxdepth:1,
-  };
-  const layout={ margin:{l:0,r:0,t:0,b:0}, height:380, paper_bgcolor:'rgba(0,0,0,0)',
-    font:{family:"'Apple SD Gothic Neo',sans-serif"} };
-  Plotly.newPlot(box, [trace], layout, {displayModeBar:false, responsive:true});
-  box.on('plotly_click', ev=>{ if(!ev.points||!ev.points[0]) return;   // 업종 클릭 → 탐색(주식·업종별·트리맵) + 해당 업종 조회
-    location.href='etf_explorer.html?asset='+encodeURIComponent('주식')+'&cls=sector&view=treemap&pick='+encodeURIComponent(ev.points[0].label);
-  });
+  renderTreemapSVG(box);
 }
-// Plotly 미로드 시 폴백 — 기존 SVG squarify
 function renderTreemapSVG(box){
   const W=box.clientWidth, H=box.clientHeight;
   if(!W) return;
@@ -421,10 +403,14 @@ function renderTreemapSVG(box){
     const up=t.change>=0;
     const showName=t.w>=34 && t.h>=26, showPct=t.w>=54 && t.h>=52;
     const fs=(t.w<70||t.h<46)?11:13;
-    return `<div class="cell" style="left:${t.x}px;top:${t.y}px;width:${Math.max(0,t.w-4)}px;height:${Math.max(0,t.h-4)}px;background:${tmColor(t.change)}">
+    const title=`${t.name} · 순자산 ${Math.round(t.value).toLocaleString()} · ${up?'▲':'▼'} ${Math.abs(t.change).toFixed(1)}%`;
+    return `<div class="cell" title="${title}" data-name="${t.name}" onclick="goTreemapSector(this.dataset.name)" style="left:${t.x}px;top:${t.y}px;width:${Math.max(0,t.w-4)}px;height:${Math.max(0,t.h-4)}px;background:${tmColor(t.change)};color:${tmTextColor(t.change)}">
       ${showName?`<div class="cn" style="font-size:${fs}px">${t.name}</div>`:''}
       ${showPct?`<div class="cc">${up?'▲':'▼'} ${Math.abs(t.change).toFixed(1)}%</div>`:''}</div>`;
   }).join('');
+}
+function goTreemapSector(name){   // 업종 클릭 → 탐색(주식·업종별·트리맵) + 해당 업종 조회
+  location.href='etf_explorer.html?asset='+encodeURIComponent('주식')+'&cls=sector&view=treemap&pick='+encodeURIComponent(name);
 }
 let tmTimer; window.addEventListener('resize', ()=>{ clearTimeout(tmTimer); tmTimer=setTimeout(()=>{ if(tmData.length) renderTreemap(); },150); });
 loadTreemap('sector');   // 테마별(업종)만 표시
