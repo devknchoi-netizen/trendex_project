@@ -7,6 +7,9 @@ on:
       - "backend/**"
       - "frontend/**"
       - "api/**"
+      - "batch/**"
+      - "crawler/**"
+      - "db/**"
       - "infra/**"
       - "scripts/ci/**"
       - ".github/workflows/ci.yml"
@@ -16,6 +19,9 @@ on:
       - "backend/**"
       - "frontend/**"
       - "api/**"
+      - "batch/**"
+      - "crawler/**"
+      - "db/**"
       - "infra/**"
       - "scripts/ci/**"
       - ".github/workflows/ci.yml"
@@ -72,6 +78,10 @@ jobs:
             # api/Dockerfile은 저장소 루트를 컨텍스트로 기대한다 (COPY api/requirements.txt .)
             context: .
             dockerfile: ./api/Dockerfile
+          - app: batch
+            # batch/Dockerfile도 저장소 루트가 컨텍스트 (COPY crawler, db)
+            context: .
+            dockerfile: ./batch/Dockerfile
 
     steps:
       - name: Checkout tf-k8s-ci
@@ -84,9 +94,10 @@ jobs:
           ECR_WEB_REPOSITORY: ${{ vars.ECR_WEB_REPOSITORY }}
           ECR_WAS_REPOSITORY: ${{ vars.ECR_WAS_REPOSITORY }}
           ECR_API_REPOSITORY: ${{ vars.ECR_API_REPOSITORY }}
+          ECR_BATCH_REPOSITORY: ${{ vars.ECR_BATCH_REPOSITORY }}
         run: |
           set -euo pipefail
-          for variable_name in AWS_REGION AWS_ROLE_ARN ECR_WEB_REPOSITORY ECR_WAS_REPOSITORY ECR_API_REPOSITORY; do
+          for variable_name in AWS_REGION AWS_ROLE_ARN ECR_WEB_REPOSITORY ECR_WAS_REPOSITORY ECR_API_REPOSITORY ECR_BATCH_REPOSITORY; do
             if [ -z "${!variable_name:-}" ]; then
               echo "[ERROR] GitHub Repository variable가 없습니다: ${variable_name}" >&2
               exit 1
@@ -112,6 +123,7 @@ jobs:
           ECR_WEB_REPOSITORY: ${{ vars.ECR_WEB_REPOSITORY }}
           ECR_WAS_REPOSITORY: ${{ vars.ECR_WAS_REPOSITORY }}
           ECR_API_REPOSITORY: ${{ vars.ECR_API_REPOSITORY }}
+          ECR_BATCH_REPOSITORY: ${{ vars.ECR_BATCH_REPOSITORY }}
         run: |
           set -euo pipefail
 
@@ -121,6 +133,7 @@ jobs:
             web) REPOSITORY="$ECR_WEB_REPOSITORY" ;;
             was) REPOSITORY="$ECR_WAS_REPOSITORY" ;;
             api) REPOSITORY="$ECR_API_REPOSITORY" ;;
+            batch) REPOSITORY="$ECR_BATCH_REPOSITORY" ;;
             *)
               echo "[ERROR] 지원하지 않는 앱입니다: $APP_NAME" >&2
               exit 1
@@ -162,6 +175,7 @@ jobs:
           ECR_WEB_REPOSITORY: ${{ vars.ECR_WEB_REPOSITORY }}
           ECR_WAS_REPOSITORY: ${{ vars.ECR_WAS_REPOSITORY }}
           ECR_API_REPOSITORY: ${{ vars.ECR_API_REPOSITORY }}
+          ECR_BATCH_REPOSITORY: ${{ vars.ECR_BATCH_REPOSITORY }}
         run: |
           set -euo pipefail
 
@@ -169,6 +183,7 @@ jobs:
             web) REPOSITORY="$ECR_WEB_REPOSITORY" ;;
             was) REPOSITORY="$ECR_WAS_REPOSITORY" ;;
             api) REPOSITORY="$ECR_API_REPOSITORY" ;;
+            batch) REPOSITORY="$ECR_BATCH_REPOSITORY" ;;
           esac
 
           aws ecr describe-images \
@@ -209,6 +224,7 @@ jobs:
           ECR_WEB_REPOSITORY: ${{ vars.ECR_WEB_REPOSITORY }}
           ECR_WAS_REPOSITORY: ${{ vars.ECR_WAS_REPOSITORY }}
           ECR_API_REPOSITORY: ${{ vars.ECR_API_REPOSITORY }}
+          ECR_BATCH_REPOSITORY: ${{ vars.ECR_BATCH_REPOSITORY }}
         run: |
           set -euo pipefail
 
@@ -219,7 +235,8 @@ jobs:
             AWS_ROLE_ARN \
             ECR_WEB_REPOSITORY \
             ECR_WAS_REPOSITORY \
-            ECR_API_REPOSITORY
+            ECR_API_REPOSITORY \
+            ECR_BATCH_REPOSITORY
           do
             if [ -z "${!variable_name:-}" ]; then
               echo "[ERROR] CD 연결 설정이 없습니다: ${variable_name}" >&2
@@ -262,6 +279,7 @@ jobs:
           ECR_WEB_REPOSITORY: ${{ vars.ECR_WEB_REPOSITORY }}
           ECR_WAS_REPOSITORY: ${{ vars.ECR_WAS_REPOSITORY }}
           ECR_API_REPOSITORY: ${{ vars.ECR_API_REPOSITORY }}
+          ECR_BATCH_REPOSITORY: ${{ vars.ECR_BATCH_REPOSITORY }}
         run: |
           set -euo pipefail
 
@@ -272,13 +290,15 @@ jobs:
           WEB_IMAGE="${ECR_REGISTRY}/${ECR_WEB_REPOSITORY}"
           WAS_IMAGE="${ECR_REGISTRY}/${ECR_WAS_REPOSITORY}"
           API_IMAGE="${ECR_REGISTRY}/${ECR_API_REPOSITORY}"
+          BATCH_IMAGE="${ECR_REGISTRY}/${ECR_BATCH_REPOSITORY}"
 
           cd tf-k8s-cd/k8s/overlays/dev
 
           kustomize edit set image \
             "WEB_IMAGE=${WEB_IMAGE}:${IMAGE_TAG}" \
             "WAS_IMAGE=${WAS_IMAGE}:${IMAGE_TAG}" \
-            "API_IMAGE=${API_IMAGE}:${IMAGE_TAG}"
+            "API_IMAGE=${API_IMAGE}:${IMAGE_TAG}" \
+            "BATCH_IMAGE=${BATCH_IMAGE}:${IMAGE_TAG}"
 
           kustomize build . > /tmp/trendx2.yaml
           test -s /tmp/trendx2.yaml
