@@ -5,6 +5,9 @@ class Settings(BaseSettings):
     # 한국투자증권(KIS) Open API
     kis_app_key: str = ""
     kis_app_secret: str = ""
+    # 예비 키 — 1차 키가 401/403(한도·인증 문제)이면 자동으로 전환
+    kis_app_key_2: str = ""
+    kis_app_secret_2: str = ""
     kis_base_url: str = "https://openapi.koreainvestment.com:9443"
 
     # AWS Bedrock (시장 요약 생성)
