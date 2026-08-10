@@ -339,3 +339,20 @@ def etfs(
     return {"date": date, "total": int(total), "count": len(rows), "items": [dict(r) for r in rows]}
 
 
+# ============ ETF 상세 페이지 "기본 정보" (1건) ============
+@app.get("/api/etf-detail")
+def etf_detail(code: str = Query(..., description="종목코드")):
+    """ETF 상세용 기본정보 1건. 최신 스냅샷 기준."""
+    with engine.connect() as conn:
+        ref_date = conn.execute(text("SELECT MAX(`등록일`) FROM etf")).scalar()
+        row = conn.execute(text("""
+            SELECT `종목명`, `순자산가치(NAV)` AS nav, `과세유형` AS tax, `변동성` AS volatility,
+                   `총보수` AS fee, `추적오차` AS tracking_error, `괴리율` AS disparity,
+                   `국가` AS country, `업종` AS sector
+            FROM etf WHERE `종목코드`=:code AND `등록일`=:rd
+        """), {"code": code, "rd": ref_date}).mappings().first()
+    if not row:
+        raise HTTPException(status_code=404, detail="종목을 찾을 수 없습니다")
+    return dict(row)
+
+
