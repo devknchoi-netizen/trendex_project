@@ -269,13 +269,12 @@ function plotTreemap(div, items, pickType){
     customdata:items.map(d=>(d.change>=0?'▲':'▼')+' '+Math.abs(d.change).toFixed(1)+'%'),
     texttemplate:'<b>%{label}</b><br>%{customdata}', textposition:'top left',
     textfont:{ color:items.map(d=>tmTextE(d.change)), size:13, family:"'Apple SD Gothic Neo',sans-serif" },
-    // hovertemplate 런타임 치환이 아주 가느다란 타일에서 깨져 템플릿 문자열이 그대로
-    // 노출되는 Plotly 버그가 있어서(pathbar/maxdepth로도 안 없어짐), 치환 없는
-    // 완성된 문자열을 hovertext로 직접 넘긴다 (etf_dashboard.html과 동일).
-    hoverinfo:'text',
-    hovertext: items.map(d => `${d.name}<br>순자산 ${Math.round(d.value).toLocaleString()}<br>${(d.change>=0?'▲':'▼')+' '+Math.abs(d.change).toFixed(1)+'%'}`),
+    // Plotly 트리맵 hover가(hovertext+maxdepth+pathbar 조합으로도) 계속 빈 박스를
+    // 띄워서, hover 자체를 끔. 이름/등락률은 타일 위에 항상 표시되니 정보 손실 적음
+    // (etf_dashboard.html과 동일 결정).
+    hoverinfo:'skip',
     tiling:{pad:3}, sort:true,
-    pathbar:{visible:false}, maxdepth:1 };   // 값 없는 루트 셀 자체를 hover 가능한 대상에서 제외
+    pathbar:{visible:false}, maxdepth:1 };
   const layout={ margin:{l:0,r:0,t:0,b:0}, height:340, paper_bgcolor:'rgba(0,0,0,0)', font:{family:"'Apple SD Gothic Neo',sans-serif"} };
   Plotly.newPlot(div,[trace],layout,{displayModeBar:false,responsive:true});
   if(pickType) div.on('plotly_click', ev=>{
