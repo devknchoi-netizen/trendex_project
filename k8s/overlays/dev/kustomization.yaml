@@ -19,3 +19,6 @@ images:
 - name: WEB_IMAGE
   newName: 827913617635.dkr.ecr.ap-southeast-1.amazonaws.com/trendx2-eks-auto-dev/web
   newTag: 5b948d10ab3c
+- name: BATCH_IMAGE
+  newName: 827913617635.dkr.ecr.ap-southeast-1.amazonaws.com/trendx2-eks-auto-dev/batch
+  newTag: pending

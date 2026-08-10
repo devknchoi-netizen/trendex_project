@@ -18,4 +18,5 @@ resources:
   - web-service.yaml
   - web-hpa.yaml
   - web-pdb.yaml
+  - batch-cronjob.yaml
   - ingress.yaml
