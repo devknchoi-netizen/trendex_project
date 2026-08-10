@@ -400,6 +400,8 @@ function renderTreemap(){
     hovertemplate:'%{label}<br>순자산 %{value:,.0f}<br>%{customdata}<extra></extra>',
     tiling:{pad:3}, sort:true,
     pathbar:{visible:false},   // 계층이 없는 flat 트리맵이라 루트 브레드크럼(빈 값이라 %{label} 등이 그대로 노출됨)을 숨김
+    maxdepth:1,   // pathbar만으론 부족 — 타일 뒤에 깔린 보이지 않는 루트 셀(depth 0) 자체가 여전히
+                  // hover에 반응해서 값 없는 템플릿이 그대로 노출됨. depth 1(실제 타일)까지만 렌더링/반응하게 제한
   };
   const layout={ margin:{l:0,r:0,t:0,b:0}, height:380, paper_bgcolor:'rgba(0,0,0,0)',
     font:{family:"'Apple SD Gothic Neo',sans-serif"} };
