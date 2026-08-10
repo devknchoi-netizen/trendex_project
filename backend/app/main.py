@@ -289,8 +289,14 @@ def trigger_summary_batch():
 def _run_summary_batch():
     """지수 시세를 모아 Bedrock으로 시장 요약을 생성해 메모리에 캐시한다.
        요청 시점이 아니라 스케줄러가 주기적으로(1일 1회) 미리 실행한다."""
+    snapshots = dict(_index_snapshot)
+    if not snapshots:
+        # 기동 직후 지수 스냅샷이 아직 하나도 안 채워졌으면(순서상 먼저 실행돼야
+        # 하지만 KIS 응답이 느릴 수 있음) 빈 데이터로 Bedrock을 부르지 않고 다음
+        # 주기(또는 index_snapshot 갱신 후 수동 트리거)를 기다린다.
+        logger.warning("시장 요약 배치 스킵 — 지수 스냅샷이 아직 비어있음")
+        return
     try:
-        snapshots = dict(_index_snapshot)
         _summary_state["text"] = generate_market_summary(snapshots)
         _summary_state["generated_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         logger.info("시장 요약 배치 완료")

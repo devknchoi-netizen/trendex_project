@@ -546,13 +546,27 @@ async function loadIndex(name){
 })();
 
 /* ===== AI 시장 요약(Bedrock, /api/v1/summary/latest) ===== */
+function escapeHtml(s){
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+// Bedrock이 마크다운(#, **)을 섞어 보내서, 최소한만(굵게/제목/줄바꿈) 안전하게 HTML로 변환
+function renderMiniMarkdown(text){
+  return escapeHtml(text)
+    .split('\n')
+    .map(line => {
+      const m = line.match(/^(#{1,6})\s+(.*)$/);
+      if(m) return `<strong style="display:block;margin:6px 0;">${m[2]}</strong>`;
+      return line.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+    })
+    .join('<br>');
+}
 async function loadMarketSummary(){
   const el = document.getElementById('marketSummary');
   if(!el) return;
   try{
     const res = await fetch('/api/v1/summary/latest');
     const d = await res.json();
-    el.textContent = res.ok ? d.summary_text : '아직 시장 요약이 준비되지 않았습니다.';
+    el.innerHTML = res.ok ? renderMiniMarkdown(d.summary_text) : '아직 시장 요약이 준비되지 않았습니다.';
   }catch(e){ el.textContent = '시장 요약을 불러오지 못했습니다.'; }
 }
 loadMarketSummary();
