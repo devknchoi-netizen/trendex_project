@@ -80,6 +80,8 @@
   .info .cell{background:#fff;padding:12px 14px;}
   .info .k{font-size:11px;color:var(--muted);font-weight:700;}
   .info .val{font-size:15px;font-weight:800;margin-top:3px;}
+  .info .cell.span3{grid-column:span 3;}
+  .info .val a{color:var(--accent);text-decoration:none;} .info .val a:hover{text-decoration:underline;}
 
   /* ===== constituents list (explorer ETF목록과 동일) ===== */
   .listhead{display:grid;grid-template-columns:2.6fr 1fr 1.3fr;gap:8px;padding:10px 12px;
@@ -371,9 +373,22 @@ renderChart();
 loadTrend();   // 선택 종목(CODE) 일봉 실데이터
 
 /* ---------- 기본정보 (실데이터: api서비스 /api/etf-detail, etf DB 기준) ---------- */
+// 기초지수명에 이 키워드가 있으면 대시보드의 그 지수로 링크(우리가 추적하는 지수만).
+// 나머지(Solactive/자체 커스텀 지수 등)는 우리 앱에 해당 페이지가 없어서 링크 안 만듦.
+const _INDEX_LINK_MAP = [
+  ['코스피 200','KOSPI200'], ['코스피200','KOSPI200'],
+  ['코스피','KOSPI'], ['코스닥','KOSDAQ'],
+  ['다우존스','DOW'], ['다우','DOW'], ['나스닥','NASDAQ'], ['S&P','SP500'], ['SP500','SP500'],
+  ['필라델피아','SOX'], ['SOX','SOX'], ['상해','SHANGHAI'], ['상하이','SHANGHAI'],
+];
+function linkedIndexName(indexName){
+  if(!indexName) return null;
+  const hit=_INDEX_LINK_MAP.find(([kw])=>indexName.includes(kw));
+  return hit ? hit[1] : null;
+}
 function renderInfoGrid(items){
-  document.getElementById('infoGrid').innerHTML=items.map(([k,v])=>
-    `<div class="cell${k==='업종'?' span2':''}"><div class="k">${k}</div><div class="val">${v}</div></div>`).join('');
+  document.getElementById('infoGrid').innerHTML=items.map(([k,v,span3])=>
+    `<div class="cell${k==='업종'?' span2':''}${span3?' span3':''}"><div class="k">${k}</div><div class="val">${v}</div></div>`).join('');
 }
 function renderInfoFallback(){
   // 실데이터 로드 전(또는 file://·백엔드 미연결 등 실패 시) 화면이 비지 않게 임시 표시
@@ -392,20 +407,28 @@ function renderInfoFallback(){
     ['국가',country],['업종',sector],   // 업종은 2칸 차지
   ]);
 }
+let ETF_DETAIL=null;   // /api/etf-detail 응답 캐시 (구성종목 로직에서도 씀)
 async function loadInfo(){
   try{
     const res=await fetch(`/api/etf-detail?code=${encodeURIComponent(CODE)}`);
     if(!res.ok) throw 0;
     const d=await res.json();
+    ETF_DETAIL=d;
     const pct=v=>(v==null?'-':(Number(v)>=0?'+':'')+Number(v).toFixed(2)+'%');
+    const idxCode=linkedIndexName(d.index_name);
+    const idxVal=d.index_name
+      ? (idxCode ? `<a href="etf_dashboard.html?index=${idxCode}">${d.index_name}</a>` : d.index_name)
+      : '-';
     renderInfoGrid([
       ['순자산가치(NAV)', d.nav!=null?f2(Number(d.nav)):'-'],
       ['과세유형', d.tax||'-'], ['변동성', d.volatility||'-'],
       ['총보수', d.fee!=null?Number(d.fee).toFixed(3)+'%':'-'],
       ['추적오차', pct(d.tracking_error)], ['괴리율', pct(d.disparity)],
       ['국가', d.country||'-'], ['업종', d.sector||'-'],
+      ['기초지수', idxVal, true],
     ]);
-  }catch(e){ /* 실패 시 폴백 유지 */ }
+    loadStocks();   // 국가/시장분류를 알아야 구성종목 호출 여부를 정할 수 있어 info 이후에 실행
+  }catch(e){ loadStocks(); /* 기본정보 실패해도 구성종목은 시도 */ }
 }
 renderInfoFallback();
 loadInfo();
@@ -421,8 +444,17 @@ function conRow(s){
       <div class="chg ${cls}">${arw} ${Math.abs(s.등락률).toFixed(2)}%</div></div>
   </div>`;
 }
+function conEmpty(msg){
+  return `<div class="lrow"><div class="nm" style="color:var(--muted);font-weight:700">${msg}</div><div></div><div></div></div>`;
+}
 async function loadStocks(){
   const body=document.getElementById('conListBody');
+  // 구성종목이 해외 종목이면 KIS 국내 구성종목 API로는 원천적으로 조회가 안 되니
+  // 호출 자체를 건너뛰고 이유를 정확히 안내한다 (예전엔 "불러오는 중"이 영구히 뜨던 버그였음).
+  if(ETF_DETAIL && ETF_DETAIL.underlying_market === '해외'){
+    body.innerHTML=conEmpty('이 ETF는 해외 종목으로 구성되어 있어 국내 구성종목 조회를 지원하지 않습니다');
+    return;
+  }
   try{
     const res=await fetch(`/api/v1/etf-stocks?code=${encodeURIComponent(CODE)}`);
     if(!res.ok) throw 0;
@@ -431,10 +463,10 @@ async function loadStocks(){
     items.sort((a,b)=>(b.비중||0)-(a.비중||0));
     body.innerHTML=items.map(conRow).join('');
   }catch(e){
-    body.innerHTML='<div class="lrow"><div class="nm" style="color:var(--muted);font-weight:700">구성종목을 불러오는 중… (localhost:8080)</div><div></div><div></div></div>';
+    body.innerHTML=conEmpty('구성종목 정보를 불러오지 못했습니다');
   }
 }
-loadStocks();   // 선택 종목(CODE)의 구성종목 실데이터
+// loadInfo()가 기본정보(국가/시장분류) 로드 후에 호출함 — 여기서 즉시 호출하지 않음
 </script>
 </body>
 </html>

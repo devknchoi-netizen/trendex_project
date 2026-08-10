@@ -348,7 +348,8 @@ def etf_detail(code: str = Query(..., description="종목코드")):
         row = conn.execute(text("""
             SELECT `종목명`, `순자산가치(NAV)` AS nav, `과세유형` AS tax, `변동성` AS volatility,
                    `총보수` AS fee, `추적오차` AS tracking_error, `괴리율` AS disparity,
-                   `국가` AS country, `업종` AS sector
+                   `국가` AS country, `업종` AS sector,
+                   `기초시장분류` AS underlying_market, `기초지수명` AS index_name
             FROM etf WHERE `종목코드`=:code AND `등록일`=:rd
         """), {"code": code, "rd": ref_date}).mappings().first()
     if not row:

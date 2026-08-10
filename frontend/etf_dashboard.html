@@ -544,6 +544,12 @@ const INDEX_API_CODE = {
   'DOW':'DOW', 'S&P500':'SP500', 'NASDAQ':'NASDAQ',
   '필라델피아반도체':'SOX', '중국상해종합':'SHANGHAI',
 };
+// ETF 상세페이지의 "기초지수" 링크(?index=SOX 등 API 코드)로 들어오면 그 지수를 바로 선택
+(function(){
+  const code = new URLSearchParams(location.search).get('index');
+  const name = code && Object.keys(INDEX_API_CODE).find(n => INDEX_API_CODE[n] === code);
+  if(name) selectIndex(name);
+})();
 async function loadIndex(name){
   try{
     const res = await fetch(`/api/v1/index?code=${INDEX_API_CODE[name]}`);
