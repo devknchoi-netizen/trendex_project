@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ETF 상세</title>
+<script src="https://cdn.plot.ly/plotly-2.35.2.min.js" charset="utf-8"></script>
+<style>
+  :root{--up:#e2504e;--down:#4b7fd6;--card:#fff;--ink:#1f2433;--muted:#8a90a2;
+    --line:#eceef3;--tab:#e9ecf5;--tab-active:#2b3040;--accent:#5a63ff;
+    --ma5:#22b26b;--ma20:#e0503f;--ma60:#f0961e;--ma120:#8b74e8;--axis:#c3c9d4;
+    /* ▼▼ 여백 조정용 변수 (숫자만 바꾸면 됨) ▼▼ */
+    --page-pad-x:48px;   /* 화면 ↔ 카드 좌우 여백 */
+    --card-pad-x:32px;   /* 카드 ↔ 내부 콘텐츠 좌우 여백 */
+    --card-pad-y:24px;   /* 카드 ↔ 내부 콘텐츠 상하 여백 */
+  }
+  *{box-sizing:border-box;margin:0;padding:0;}
+  body{font-family:'Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;color:var(--ink);
+    background:radial-gradient(1200px 700px at 15% -10%,#4b3f8f 0%,transparent 55%),
+      radial-gradient(1200px 800px at 100% 10%,#3a2f78 0%,transparent 50%),
+      linear-gradient(160deg,#20264a 0%,#181b33 60%,#12142a 100%);
+    background-attachment:fixed;min-height:100vh;padding:26px var(--page-pad-x) 64px;}
+  .wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:18px;}
+  .up-c{color:var(--up);} .down-c{color:var(--down);}
+  .card{background:var(--card);border-radius:20px;padding:var(--card-pad-y) var(--card-pad-x);box-shadow:0 18px 40px rgba(10,12,30,.35);}
+  .card h2{font-size:17px;font-weight:800;letter-spacing:-.3px;}
+  .sub{font-size:12px;color:var(--muted);font-weight:600;}
+  .row{display:flex;align-items:center;} .between{justify-content:space-between;} .wrapf{flex-wrap:wrap;}
+
+  .back{display:inline-flex;align-items:center;gap:6px;color:#cfd4f0;background:rgba(255,255,255,.08);
+    border:none;border-radius:10px;padding:9px 14px;font-size:13px;font-weight:700;cursor:pointer;text-decoration:none;width:max-content;}
+  .back:hover{background:rgba(255,255,255,.16);}
+  .hero{color:#fff;}
+  .hero .nm{font-size:26px;font-weight:800;letter-spacing:-.6px;}
+  .hero .tick{font-size:13px;color:#b9bfe0;font-weight:600;margin-top:2px;}
+  .hero .pxrow{display:flex;align-items:baseline;gap:12px;margin-top:8px;}
+  .hero .px{font-size:30px;font-weight:800;} .hero .ch{font-size:16px;font-weight:800;}
+
+  .tabs{display:flex;gap:8px;flex-wrap:wrap;}
+  .tab{background:var(--tab);color:#5c6274;border:none;border-radius:10px;padding:8px 15px;
+    font-size:13px;font-weight:700;cursor:pointer;transition:.15s;}
+  .tab:hover{background:#dfe3f1;} .tab.active{background:var(--tab-active);color:#fff;}
+  .toggle{display:inline-flex;background:#eef0f6;border-radius:10px;padding:3px;}
+  .toggle button{border:none;background:transparent;padding:6px 13px;border-radius:8px;
+    font-weight:700;font-size:12px;color:#7a8093;cursor:pointer;}
+  .toggle button.active{background:#fff;color:var(--ink);box-shadow:0 2px 6px rgba(0,0,0,.08);}
+
+  /* ===== chart ===== */
+  .ct-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;
+    padding-bottom:14px;border-bottom:1px solid var(--line);margin-bottom:12px;}
+  .ct-title{font-size:20px;font-weight:800;}
+  .ct-seg{display:inline-flex;background:#f1f3f8;border-radius:10px;padding:3px;gap:2px;}
+  .ct-seg button{border:none;background:transparent;padding:7px 14px;border-radius:8px;font-size:14px;
+    font-weight:700;color:#6b7183;cursor:pointer;}
+  .ct-seg button.active{background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.1);}
+  .ct-right{display:flex;align-items:center;gap:16px;color:#6b7183;font-size:13px;font-weight:700;}
+  .ct-right .lin{border:1px solid #dde1ec;border-radius:9px;padding:7px 12px;}
+
+  .infobar{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;align-items:baseline;}
+  .infobar .it{display:inline-flex;gap:6px;align-items:baseline;}
+  .infobar .k{color:var(--muted);font-weight:600;font-size:13px;}
+  .infobar .val{font-weight:800;}
+  .malegend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:12px;font-size:13px;}
+  .malegend .lb{font-weight:800;color:#3a4050;}
+  .malegend .w{font-weight:800;}
+  .ma-i{display:inline-flex;gap:6px;align-items:center;}
+  .ma-i .dash{width:16px;height:3px;border-radius:2px;display:inline-block;}
+  .chartscroll{overflow-x:auto;margin-top:6px;}
+  #mainchart{width:100%;min-width:840px;display:block;}
+  .chart-txt{font-size:12px;fill:#9299ab;font-weight:600;}
+  .mk-txt{font-size:12px;fill:#7b8194;font-weight:700;}
+
+  .subrow{display:flex;justify-content:space-between;align-items:center;margin-top:14px;}
+  .subwrap{overflow-x:auto;margin-top:6px;}
+  #sub{width:100%;min-width:840px;display:block;}
+
+  /* ===== info grid ===== */
+  .info{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);
+    border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-top:12px;}
+  .info .cell{background:#fff;padding:12px 14px;}
+  .info .k{font-size:11px;color:var(--muted);font-weight:700;}
+  .info .val{font-size:15px;font-weight:800;margin-top:3px;}
+
+  /* ===== constituents list (explorer ETF목록과 동일) ===== */
+  .listhead{display:grid;grid-template-columns:2.6fr 1fr 1.3fr;gap:8px;padding:10px 12px;
+    border-bottom:2px solid #e6e9f1;font-size:12px;color:#6b7183;font-weight:700;margin-top:12px;}
+  .listhead .r{text-align:right;}
+  #conListBody{margin-top:16px;}
+  .lrow{display:grid;grid-template-columns:2.6fr 1fr 1.3fr;gap:8px;padding:13px 12px;
+    border-bottom:1px solid var(--line);align-items:center;}
+  .lrow:hover{background:#f7f8fc;}
+  .lrow .nm{font-size:14px;font-weight:800;}
+  .lrow .meta{font-size:11px;color:var(--muted);margin-top:2px;}
+  .lrow .num{text-align:right;font-weight:700;font-size:13px;}
+  .lrow .c-price{text-align:right;}
+  .lrow .pr{font-size:15px;font-weight:800;}
+  .lrow .chg{font-size:12px;font-weight:700;margin-top:2px;}
+
+  /* ===== constituents chart (파이 1/3 + 막대 2/3) ===== */
+  .conflex{display:flex;gap:22px;align-items:flex-start;margin-top:10px;}
+  .conpie{flex:1 1 33%;min-width:220px;display:flex;flex-direction:column;align-items:center;}
+  .conbar{flex:1 1 66%;min-width:0;}
+  .pielegend{display:flex;flex-direction:column;gap:7px;width:100%;margin-top:10px;}
+  .pielegend .li{display:flex;align-items:center;gap:8px;font-size:13px;}
+  .pielegend .sw{width:12px;height:12px;border-radius:3px;}
+  .pielegend .w{margin-left:auto;font-weight:800;}
+  .cap{font-size:12px;color:var(--muted);font-weight:700;margin:2px 4px 6px;align-self:flex-start;}
+
+  /* hero 2단(종목 | 기초지수) + 가운데 구분선 */
+  .herogrid{display:grid;grid-template-columns:1fr 1fr;gap:0;}
+  .hcol{padding-right:30px;}
+  .hcol.hdiv{border-left:1px solid rgba(255,255,255,.18);padding-left:30px;padding-right:0;}
+  .lev{display:inline-block;background:#eef0ff;color:var(--accent);font-size:12px;font-weight:800;
+    padding:3px 9px;border-radius:6px;margin-left:8px;vertical-align:middle;}
+
+  /* 업종 2칸 */
+  .info .cell.span2{grid-column:span 2;}
+
+  /* 구성종목 리스트 (ETF 랭킹 TOP5와 동일 디자인) */
+  #conSort{border:1px solid #dde1ec;border-radius:9px;padding:8px 12px;font-size:13px;font-weight:700;
+    color:#5c6274;background:#fff;cursor:pointer;font-family:inherit;}
+  .listrow{display:flex;justify-content:space-between;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);}
+  .listrow:last-child{border-bottom:none;}
+  .listrow .l{display:flex;align-items:center;gap:12px;}
+  .listrow .l .t{font-size:14px;font-weight:800;}
+  .listrow .l .s{font-size:11px;color:var(--muted);margin-top:3px;}
+  .listrow .r{text-align:right;}
+  .listrow .r .p{font-size:15px;font-weight:800;}
+  .listrow .r .c{font-size:12px;font-weight:700;}
+  .rk{width:22px;height:22px;border-radius:7px;background:#eef0f6;color:#5c6274;font-size:12px;font-weight:800;
+    display:flex;align-items:center;justify-content:center;flex:none;}
+  .rk.top{background:#2b3040;color:#fff;}
+
+  @media(max-width:760px){
+    body{padding:16px 12px 40px;}
+    .card{padding:16px 15px;border-radius:16px;}
+    .info{grid-template-columns:repeat(2,1fr);}
+    .hero .nm{font-size:22px;} .hero .px{font-size:26px;}
+    .conflex{flex-direction:column;}
+    .herogrid{grid-template-columns:1fr;gap:14px;}
+    .hcol{padding-right:0;}
+    .hcol.hdiv{border-left:none;border-top:1px solid rgba(255,255,255,.18);padding-left:0;padding-top:14px;}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="etf_explorer.html">← ETF 목록으로</a>
+
+  <div class="hero">
+    <div class="hcol">
+      <div class="nm"><span id="etfName">ETF</span><span id="etfLev"></span></div>
+      <div class="pxrow"><span class="px" id="etfPx"></span><span class="ch" id="etfCh"></span></div>
+    </div>
+  </div>
+
+  <!-- 1. 차트 (일봉 고정) -->
+  <div class="card">
+    <div class="ct-bar">
+      <div class="row" style="gap:16px;">
+        <span class="ct-title">일봉 차트</span>
+      </div>
+    </div>
+
+    <div class="chartscroll"><div id="mainchart"></div></div>
+  </div>
+
+  <!-- 2. 기본정보 -->
+  <div class="card">
+    <h2>기본 정보</h2>
+    <div class="info" id="infoGrid"></div>
+  </div>
+
+  <!-- 3. 구성종목 -->
+  <div class="card">
+    <h2>구성종목</h2>
+    <div class="listhead"><div>종목명</div><div class="r">비중</div><div class="r">현재가</div></div>
+    <div id="conListBody"></div>
+  </div>
+
+</div>
+
+<script>
+/* ---------- helpers ---------- */
+function qname(){const m=new URLSearchParams(location.search).get('name');return m||'KODEX 200';}
+function qcode(){const m=new URLSearchParams(location.search).get('code');return (m&&/^[0-9A-Za-z]{6}$/.test(m))?m:'069500';}  // 종목코드(6자리 영숫자, 예 069500·0195S0), 없으면 KODEX200
+function rng(seedStr){let s=7;for(const ch of seedStr)s=(s*31+ch.charCodeAt(0))%2147483647;
+  return ()=>{s=(s*1103515245+12345)&0x7fffffff;return s/0x7fffffff;};}
+function chgFor(name){
+  if(name.includes('인버스')) return (name.includes('2X'))?12.1:6.0;
+  let base=-3-((name.length*7)%40)/10;
+  if(name.includes('레버리지')) base*=1.9;
+  if(name.includes('금')||name.includes('채')||name.includes('CSI')||name.includes('인도')) base=Math.abs(base)*0.2;
+  return +base.toFixed(2);
+}
+function mgrFor(n){
+  if(/KODEX/.test(n))return '삼성자산운용'; if(/TIGER/.test(n))return '미래에셋자산운용';
+  if(/KBSTAR|KB/.test(n))return 'KB자산운용'; if(/SOL|신한/.test(n))return '신한자산운용';
+  if(/ACE|한투/.test(n))return '한국투자신탁운용'; if(/RISE/.test(n))return 'KB자산운용'; return '삼성자산운용';
+}
+function levFor(n){ if(n.includes('인버스2X'))return '-2배(인버스)'; if(n.includes('인버스'))return '-1배(인버스)';
+  if(n.includes('레버리지'))return '2배(레버리지)'; return '1배'; }
+const won=v=>Math.round(v).toLocaleString();
+const f2=v=>v.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+function niceStep(r){const p=Math.pow(10,Math.floor(Math.log10(r)));const f=r/p;let n=f<1.5?1:f<3?2:f<7?5:10;return n*p;}
+
+/* ---------- data (초기엔 폴백 생성, loadTrend()가 실데이터로 덮어씀) ---------- */
+const NAME=qname(), CODE=qcode(), rand=rng(NAME);
+let CHG=chgFor(NAME), up=CHG>=0;
+let cur=8000+(NAME.length*137)%9000;
+let prevClose=cur/(1+CHG/100);
+let N=130;
+let cd=[], MA5=[], MA20=[], MA60=[], MA120=[];
+function buildFakeCd(){
+  const startP=cur*0.72, peakP=cur*1.62, peakAt=Math.floor(N*0.68);
+  const closes=[]; let p=startP;
+  for(let i=0;i<N;i++){
+    const tgt=i<peakAt? startP+(peakP-startP)*(i/peakAt) : peakP+(cur-peakP)*((i-peakAt)/(N-1-peakAt));
+    p+=(tgt-p)*0.16+(rand()-0.5)*cur*0.022; closes.push(p);
+  }
+  closes[N-1]=cur;
+  cd=[];
+  for(let i=0;i<N;i++){
+    const c=closes[i], o=i? closes[i-1]*(1+(rand()-0.5)*0.008): c*0.99;
+    const h=Math.max(o,c)*(1+rand()*0.013), l=Math.min(o,c)*(1-rand()*0.013);
+    cd.push({o,h,l,c,v:Math.round(300000+rand()*1300000),
+      flow:Math.round((rand()-0.42)*380), disp:+(((rand()-0.5)*0.9)).toFixed(2)});
+  }
+}
+function ma(w){return cd.map((_,i)=> i<w-1? null : cd.slice(i-w+1,i+1).reduce((a,d)=>a+d.c,0)/w);}
+function computeDerived(){ N=cd.length; MA5=ma(5); MA20=ma(20); MA60=ma(60); MA120=ma(120); }
+const lastMA=arr=>{for(let i=arr.length-1;i>=0;i--)if(arr[i]!=null)return arr[i];return 0;};
+
+/* ---------- hero ---------- */
+// 추적배수 배지 (ETF 랭킹과 동일 디자인) — 1배(x1)면 표시 안 함
+function levBadge(n){ if(n.includes('인버스2X')||n.includes('2X 인버스'))return '인버스2X';
+  if(n.includes('인버스'))return '인버스'; if(n.includes('레버리지'))return '레버리지'; return ''; }
+
+// 히어로: 종목명 + 현재가/대비/등락률 (운용사·기초지수 영역은 삭제됨)
+function renderHero(name, pxTxt, chAbsTxt, chgPct, isUp){
+  document.getElementById('etfName').textContent=name;
+  const lb=levBadge(name);
+  document.getElementById('etfLev').innerHTML=lb?`<span class="lev">${lb}</span>`:'';
+  document.getElementById('etfPx').textContent=pxTxt;
+  const chEl=document.getElementById('etfCh'); chEl.className='ch '+(isUp?'up-c':'down-c');
+  chEl.textContent=`${isUp?'▲':'▼'} ${chAbsTxt} (${isUp?'+':''}${chgPct}%)`;
+}
+
+/* ---------- main chart (일봉 캔들 — Plotly, 미로드 시 아래 SVG 폴백) ---------- */
+function renderMainChart(){
+  const box=document.getElementById('mainchart');
+  if(typeof Plotly==='undefined'){ renderMainChartSVG(); return; }
+  const fmt=s=>`${s.slice(0,4)}.${s.slice(4,6)}.${s.slice(6,8)}`;
+  const x=cd.map((_,i)=>i);   // 인덱스 축(거래일 등간격) — 주말 공백 없음
+  const hi=Math.max(...cd.map(d=>d.h)), lo=Math.min(...cd.map(d=>d.l)), pad=(hi-lo)*0.06||1;
+  const RED='#e2504e', BLUE='#4b7fd6', tagCol=up?RED:BLUE;
+  // 월 첫 거래일 인덱스에만 실제 날짜 눈금
+  const tickvals=[], ticktext=[]; let prevMon=null;
+  cd.forEach((d,i)=>{ const m=(d.date||'').slice(0,6); if(m&&m!==prevMon){prevMon=m; tickvals.push(i); ticktext.push(fmt(d.date));} });
+  // 최고·최저 위치
+  let hiI=0,loI=0; cd.forEach((d,i)=>{if(d.h===hi)hiI=i; if(d.l===lo)loI=i;});
+  const hiPct=((cur-hi)/hi*100).toFixed(2), loPct=((cur-lo)/lo*100).toFixed(2);
+  const trace={
+    x, open:cd.map(d=>d.o), high:cd.map(d=>d.h), low:cd.map(d=>d.l), close:cd.map(d=>d.c),
+    type:'candlestick',
+    increasing:{line:{color:RED}, fillcolor:RED},
+    decreasing:{line:{color:BLUE}, fillcolor:BLUE},
+    text:cd.map(d=>d.date?fmt(d.date):''), hoverinfo:'text+y',
+  };
+  const layout={
+    height:520, margin:{l:8,r:70,t:16,b:30},
+    paper_bgcolor:'rgba(0,0,0,0)', plot_bgcolor:'rgba(0,0,0,0)',
+    showlegend:false, dragmode:false, hovermode:'x',
+    font:{family:"'Apple SD Gothic Neo',sans-serif"},
+    xaxis:{ tickmode:'array', tickvals, ticktext, range:[-0.6, cd.length-0.4],
+            tickfont:{size:11,color:'#9299ab'}, showgrid:true, gridcolor:'#f1f3f7',
+            rangeslider:{visible:false}, fixedrange:true },
+    yaxis:{ side:'right', range:[lo-pad,hi+pad], tickformat:',.2f',
+            tickfont:{size:11,color:'#9299ab'}, showgrid:true, gridcolor:'#f1f3f7', fixedrange:true },
+    shapes:[{ type:'line', xref:'paper', x0:0, x1:1, y0:cur, y1:cur,
+              line:{color:tagCol, width:1, dash:'dot'} }],   // 현재가 기준선
+    annotations:[
+      { xref:'paper', x:1, xanchor:'left', y:cur, text:f2(cur), showarrow:false,
+        bgcolor:tagCol, font:{size:11,color:'#fff'}, borderpad:3 },
+      { x:x[hiI], y:hi, text:`최고 ${f2(hi)} (${hiPct}%)`, showarrow:true, arrowcolor:'#8a90a2',
+        arrowhead:2, ay:-20, font:{size:11,color:'#7b8194'} },
+      { x:x[loI], y:lo, text:`최저 ${f2(lo)} (+${loPct}%)`, showarrow:true, arrowcolor:'#8a90a2',
+        arrowhead:2, ay:20, font:{size:11,color:'#7b8194'} },
+    ],
+  };
+  Plotly.react(box, [trace], layout, {displayModeBar:false, responsive:true});
+}
+
+/* ---------- main chart 폴백 (Plotly 미로드 시 손그림 SVG) ---------- */
+function renderMainChartSVG(){
+  const W=1000,pL=8,pR=88, pT=28,pB=500, xY=525;
+  const n=cd.length, plotW=W-pL-pR, sp=plotW/n, cw=Math.max(1.6,sp*0.62);
+  const cx=i=>pL+(i+0.5)*sp;
+  const hi=Math.max(...cd.map(d=>d.h)), lo=Math.min(...cd.map(d=>d.l)), padp=(hi-lo)*0.06||1;
+  const yHi=hi+padp, yLo=lo-padp, Yp=v=>pT+(yHi-v)/(yHi-yLo)*(pB-pT);
+  const RED='#e2504e',BLUE='#4b7fd6', AX='var(--axis)';
+  let s='';
+
+  // 월 첫 거래일 세로선 + 실제 날짜 라벨 (데이터에 있는 각 월의 첫 봉)
+  let prevMon=null;
+  cd.forEach((d,i)=>{
+    const mon=(d.date||'').slice(0,6);
+    if(!mon || mon===prevMon) return;
+    prevMon=mon; const gx=cx(i);
+    s+=`<line x1="${gx.toFixed(1)}" y1="${pT}" x2="${gx.toFixed(1)}" y2="${pB}" stroke="#f1f3f7" stroke-width="1"/>`;
+    s+=`<text class="chart-txt" x="${gx.toFixed(1)}" y="${xY}" text-anchor="middle">${d.date.slice(0,4)}.${d.date.slice(4,6)}.${d.date.slice(6,8)}</text>`;
+  });
+
+  // price y grid + labels
+  const step=niceStep((yHi-yLo)/4.2);
+  for(let t=Math.ceil(yLo/step)*step; t<=yHi; t+=step){
+    const gy=Yp(t);
+    s+=`<line x1="${pL}" y1="${gy.toFixed(1)}" x2="${W-pR}" y2="${gy.toFixed(1)}" stroke="#f1f3f7" stroke-width="1"/>`;
+    s+=`<text class="chart-txt" x="${W-pR+8}" y="${(gy+4).toFixed(1)}">${f2(t)}</text>`;}
+
+  // candles
+  cd.forEach((d,i)=>{const X=cx(i), u=d.c>=d.o, col=u?RED:BLUE;
+    const yt=Yp(Math.max(d.o,d.c)), yb=Yp(Math.min(d.o,d.c));
+    s+=`<line x1="${X.toFixed(1)}" y1="${Yp(d.h).toFixed(1)}" x2="${X.toFixed(1)}" y2="${Yp(d.l).toFixed(1)}" stroke="${col}" stroke-width="1"/>`;
+    s+=`<rect x="${(X-cw/2).toFixed(1)}" y="${yt.toFixed(1)}" width="${cw.toFixed(1)}" height="${Math.max(.8,yb-yt).toFixed(1)}" fill="${col}"/>`;});
+
+  // high / low markers
+  let hiI=0,loI=0; cd.forEach((d,i)=>{if(d.h===hi)hiI=i; if(d.l===lo)loI=i;});
+  const hiPct=((cur-hi)/hi*100).toFixed(2), loPct=((cur-lo)/lo*100).toFixed(2);
+  const hX=cx(hiI), lX=cx(loI);
+  s+=`<path d="M${(hX-5).toFixed(1)},${(Yp(hi)-10).toFixed(1)} L${(hX+5).toFixed(1)},${(Yp(hi)-10).toFixed(1)} L${hX.toFixed(1)},${(Yp(hi)-3).toFixed(1)} Z" fill="#8a90a2"/>`;
+  s+=`<text class="mk-txt" x="${hX>W/2?(hX-10):(hX+10)}" y="${(Yp(hi)-14).toFixed(1)}" text-anchor="${hX>W/2?'end':'start'}">최고 ${f2(hi)} (${hiPct}%)</text>`;
+  s+=`<path d="M${(lX-5).toFixed(1)},${(Yp(lo)+10).toFixed(1)} L${(lX+5).toFixed(1)},${(Yp(lo)+10).toFixed(1)} L${lX.toFixed(1)},${(Yp(lo)+3).toFixed(1)} Z" fill="#8a90a2"/>`;
+  s+=`<text class="mk-txt" x="${lX>W/2?(lX-10):(lX+10)}" y="${(Yp(lo)+22).toFixed(1)}" text-anchor="${lX>W/2?'end':'start'}">최저 ${f2(lo)} (+${loPct}%)</text>`;
+
+  // current price tag
+  const cyv=Yp(cur), tagCol=up?RED:BLUE;
+  s+=`<line x1="${pL}" y1="${cyv.toFixed(1)}" x2="${W-pR}" y2="${cyv.toFixed(1)}" stroke="${tagCol}" stroke-width="1" stroke-dasharray="4 3" opacity=".5"/>`;
+  s+=`<path d="M${(W-pR).toFixed(1)},${cyv.toFixed(1)} l7,-9 h${pR-9} v18 h-${pR-9} Z" fill="${tagCol}"/>`;
+  s+=`<text x="${(W-pR/2+3).toFixed(1)}" y="${(cyv+4).toFixed(1)}" text-anchor="middle" font-size="12.5" font-weight="800" fill="#fff">${f2(cur)}</text>`;
+
+  // 축선
+  s+=`<line x1="${(W-pR).toFixed(1)}" y1="${pT}" x2="${(W-pR).toFixed(1)}" y2="${pB}" stroke="${AX}" stroke-width="1.3"/>`;
+  s+=`<line x1="${pL}" y1="${pB}" x2="${W}" y2="${pB}" stroke="${AX}" stroke-width="1.3"/>`;
+
+  document.getElementById('mainchart').innerHTML='<svg viewBox="0 0 1000 560" style="width:100%;min-width:840px;display:block">'+s+'</svg>';
+}
+
+/* ---------- 전체 렌더 & 실데이터 로드 (선택 종목, /api/v1/etf-trend 일봉 고정) ---------- */
+function renderChart(){ renderMainChart(); }
+
+async function loadTrend(){
+  try{
+    const res=await fetch(`/api/v1/etf-trend?period=D&code=${encodeURIComponent(CODE)}`);
+    if(!res.ok) throw 0;
+    const d=await res.json(); const bars=d.bars||[];
+    if(!bars.length) throw 0;
+    cd = bars.map(b=>({date:b.date, o:b.o, h:b.h, l:b.l, c:b.c, v:b.v}));
+    const pr=d.price||{}, px=parseFloat(pr.현재가)||cd[cd.length-1].c, vrss=parseFloat(pr.전일대비)||0;
+    cur=cd[cd.length-1].c; CHG=parseFloat(pr.등락률)||0; up=CHG>=0; prevClose=px-vrss;
+    computeDerived();
+    renderHero(pr.종목명||NAME, won(px), won(Math.abs(vrss)), CHG.toFixed(2), up);
+    renderChart();
+  }catch(e){ /* 실패(파일로 열기·백엔드 미연결) → 폴백 화면 유지 */ }
+}
+
+/* ---------- boot: 폴백 먼저 렌더 → 실데이터로 덮어씀 ---------- */
+buildFakeCd(); computeDerived();
+renderHero(NAME, won(cur), won(Math.abs(cur-prevClose)), CHG.toFixed(2), up);
+renderChart();
+loadTrend();   // 선택 종목(CODE) 일봉 실데이터
+
+/* ---------- 기본정보 ---------- */
+(function(){
+  const isLevInv=NAME.includes('레버리지')||NAME.includes('인버스');
+  const nav=cur*0.998;
+  const tax=NAME.includes('인버스')?'비과세(매매·평가)':'배당소득세(15.4%)';
+  const volat=isLevInv?'매우높음':['보통','높음','낮음'][NAME.length%3];
+  const fee=isLevInv?'0.640%':(0.05+((NAME.length*7)%40)/100).toFixed(3)+'%';
+  const terr=(0.01+((NAME.length*3)%25)/100).toFixed(2)+'%';                 // 추적오차
+  const disp=(((rand()-0.5)*0.8)).toFixed(2)+'%';                           // 괴리율
+  const country=['한국','미국','중국','일본','유럽'][NAME.length%5];
+  const sector=['반도체','2차전지','자동차','AI','게임','제약','은행','증권','보험','음식료'][NAME.length%10];
+  const items=[
+    ['순자산가치(NAV)',f2(nav)],['과세유형',tax],['변동성',volat],
+    ['총보수',fee],['추적오차',terr],['괴리율',disp],
+    ['국가',country],['업종',sector],   // 업종은 2칸 차지
+  ];
+  document.getElementById('infoGrid').innerHTML=items.map(([k,v])=>
+    `<div class="cell${k==='업종'?' span2':''}"><div class="k">${k}</div><div class="val">${v}</div></div>`).join('');
+})();
+
+/* ---------- 구성종목 (KIS inquire-component-stock-price, 비중순) ---------- */
+function conRow(s){
+  const up=s.등락률>0, dn=s.등락률<0, cls=up?'up-c':dn?'down-c':'';
+  const arw=up?'▲':dn?'▼':'−';
+  return `<div class="lrow">
+    <div><div class="nm">${s.종목명}</div><div class="meta">${s.종목코드}</div></div>
+    <div class="num">${(s.비중||0).toFixed(2)}%</div>
+    <div class="c-price"><div class="pr">${won(s.현재가)}</div>
+      <div class="chg ${cls}">${arw} ${Math.abs(s.등락률).toFixed(2)}%</div></div>
+  </div>`;
+}
+async function loadStocks(){
+  const body=document.getElementById('conListBody');
+  try{
+    const res=await fetch(`/api/v1/etf-stocks?code=${encodeURIComponent(CODE)}`);
+    if(!res.ok) throw 0;
+    const d=await res.json(); const items=(d.items||[]).filter(x=>x.종목명);
+    if(!items.length) throw 0;
+    items.sort((a,b)=>(b.비중||0)-(a.비중||0));
+    body.innerHTML=items.map(conRow).join('');
+  }catch(e){
+    body.innerHTML='<div class="lrow"><div class="nm" style="color:var(--muted);font-weight:700">구성종목을 불러오는 중… (localhost:8080)</div><div></div><div></div></div>';
+  }
+}
+loadStocks();   // 선택 종목(CODE)의 구성종목 실데이터
+</script>
+</body>
+</html>
