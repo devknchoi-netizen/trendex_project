@@ -8,7 +8,7 @@ from datetime import datetime
 
 from fastapi import FastAPI, Query, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import create_engine, text
+from sqlalchemy import bindparam, create_engine, text
 from dotenv import load_dotenv
 
 load_dotenv()   # 프로젝트 루트/상위의 .env 자동 탐색 (DB 계정 등)
@@ -366,5 +366,23 @@ def etf_detail(code: str = Query(..., description="종목코드")):
     if not row:
         raise HTTPException(status_code=404, detail="종목을 찾을 수 없습니다")
     return dict(row)
+
+
+# ============ 구성종목 중 "그 자체로 ETF인 것" 판별 (fund-of-funds 클릭 이동용) ============
+@app.get("/api/etf-codes-check")
+def etf_codes_check(codes: str = Query(..., description="쉼표로 구분된 종목코드 목록")):
+    """주어진 종목코드들 중 우리 etf 테이블(최신 스냅샷)에 실제 존재하는 것만 반환.
+       예: KODEX200 구성종목 중 개별 기업 대신 다른 ETF를 담고 있는 fund-of-funds
+       경우, 그 구성종목을 클릭해 해당 ETF 상세로 이동할 수 있는지 프론트가 판별하는 용도."""
+    code_list = [c.strip() for c in codes.split(",") if c.strip()][:200]
+    if not code_list:
+        return {"codes": []}
+    with engine.connect() as conn:
+        ref_date = conn.execute(text("SELECT MAX(`등록일`) FROM etf")).scalar()
+        rows = conn.execute(text("""
+            SELECT DISTINCT `종목코드` FROM etf
+            WHERE `등록일`=:rd AND `종목코드` IN :codes
+        """).bindparams(bindparam("codes", expanding=True)), {"rd": ref_date, "codes": code_list}).all()
+    return {"codes": [r[0] for r in rows]}
 
 
