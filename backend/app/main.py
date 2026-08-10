@@ -90,9 +90,16 @@ def _refresh_index_snapshot():
     for name in INDEX_CODES:
         try:
             data = _fetch_index_price_live(name)
-            _index_snapshot[name] = _extract_price_fields(name, data)
+            snap = _extract_price_fields(name, data)
+            _index_snapshot[name] = snap
             if name not in DOMESTIC_INDEX_CODES:
                 _overseas_series_snapshot[name] = _extract_overseas_series(data)
+                # 해외지수는 KIS가 분봉을 안 줘서, 이 2분 주기 스냅샷 자체를 오늘자
+                # 포인트로 조금씩 쌓아 당일 장중 흐름을 만든다 (국내 index_history와
+                # 같은 테이블/스키마 재사용 — time은 KST HH:MM).
+                if snap.get("price") is not None:
+                    now_kst = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=9)
+                    save_points(name, [{"time": now_kst.strftime("%H:%M"), "price": float(snap["price"])}])
         except Exception:
             logger.exception("지수 스냅샷 갱신 실패(%s) — 이전 값 유지", name)
 
@@ -266,16 +273,17 @@ def _poll_intraday_history():
 @app.get("/api/v1/index/series")
 def index_series(code: str = "KOSPI", *, response: Response):
     """지수 시계열. 국내는 당일 분봉(SQLite에 쌓인 오늘치, 없으면 KIS 최근 100분
-       호출로 즉석 시딩), 해외는 KIS가 분봉을 안 주므로 최근 며칠치 일봉(스냅샷
-       캐시)을 반환한다."""
+       호출로 즉석 시딩). 해외는 KIS가 분봉을 안 줘서, 2분 주기 스냅샷을 오늘자로
+       쌓아온 게 있으면 그걸(장중 흐름) 쓰고, 없으면(막 기동 직후 등) 최근 며칠치
+       일봉(스냅샷 캐시)으로 대체한다."""
     if code not in INDEX_CODES:
         raise HTTPException(status_code=400, detail=f"code는 {list(INDEX_CODES)} 중 하나여야 합니다")
 
     if code not in DOMESTIC_INDEX_CODES:
-        points = _overseas_series_snapshot.get(code)
+        points = load_today(code) or _overseas_series_snapshot.get(code)
         if not points:
             response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-            return {"status": "not_ready", "reason": "일봉 스냅샷을 아직 준비 중입니다"}
+            return {"status": "not_ready", "reason": "지수 시계열을 아직 준비 중입니다"}
         return {"code": code, "points": points}
 
     points = load_today(code)
