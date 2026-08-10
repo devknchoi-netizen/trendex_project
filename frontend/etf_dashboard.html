@@ -279,10 +279,26 @@ function renderMarkers(){
   });
   g.innerHTML=s;
 }
-/* 채권 구분별 등락률 — 막대차트 (임시 데이터, 실데이터는 추후) */
-const BOND=[
+/* 채권 구분별 등락률 — 막대차트. /api/class-breakdown(중분류·소분류)을 중분류 기준으로
+   평균 내서 씀 — etf_explorer.html의 채권 탭과 같은 실데이터 소스. 조회 실패/DB 미적재 시에만
+   아래 폴백으로 표시(대시보드 첫 화면이 비어 보이지 않게). */
+let BOND=[
   {n:'국고채',c:0.32},{n:'회사채',c:0.18},{n:'단기자금',c:0.05},{n:'물가채',c:-0.12},{n:'하이일드',c:-0.28},
 ];
+async function loadBondData(){
+  try{
+    const res = await fetch('/api/class-breakdown?asset=' + encodeURIComponent('채권'));
+    if(!res.ok) return;
+    const items = (await res.json()).items || [];
+    if(!items.length) return;
+    const byMid = {};
+    items.forEach(it => {
+      (byMid[it.mid] ||= []).push(it.change);
+    });
+    BOND = Object.entries(byMid).map(([n, vals]) => ({n, c: vals.reduce((a,b)=>a+b,0)/vals.length}));
+    if(curAsset !== '주식') renderBondChart();   // 로딩 중에 이미 채권 탭을 보고 있었으면 갱신
+  }catch(e){ console.warn('채권 등락률 조회 실패', e); }
+}
 function renderBondChart(){
   const W=640,H=258,L=44,R=20,T=24,B=40, n=BOND.length, cw=(W-L-R)/n;
   const maxA=Math.max(0.4,...BOND.map(b=>Math.abs(b.c)));
@@ -308,6 +324,7 @@ function setAsset(a,btn){
   if(stock) renderMarkers(); else renderBondChart();
 }
 loadRegions();
+loadBondData();
 
 /* ===== ETF 랭킹 (실데이터 API) ===== */
 let rankBy='updown';
