@@ -275,7 +275,7 @@ function plotTreemap(div, items, pickType){
     hoverinfo:'text',
     hovertext: items.map(d => `${d.name}<br>순자산 ${Math.round(d.value).toLocaleString()}<br>${(d.change>=0?'▲':'▼')+' '+Math.abs(d.change).toFixed(1)+'%'}`),
     tiling:{pad:3}, sort:true,
-    pathbar:{visible:false} };
+    pathbar:{visible:false}, maxdepth:1 };   // 값 없는 루트 셀 자체를 hover 가능한 대상에서 제외
   const layout={ margin:{l:0,r:0,t:0,b:0}, height:340, paper_bgcolor:'rgba(0,0,0,0)', font:{family:"'Apple SD Gothic Neo',sans-serif"} };
   Plotly.newPlot(div,[trace],layout,{displayModeBar:false,responsive:true});
   if(pickType) div.on('plotly_click', ev=>{
