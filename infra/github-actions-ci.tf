@@ -22,15 +22,39 @@ locals {
 }
 
 # ─────────────────────────────────────────────
+# 방어용: create_github_oidc_provider를 누가 실수로 true로 바꿔놔도,
+# 이 계정에 이미 provider가 있으면(다른 팀이 만든 것 포함) 절대 새로 안 만든다.
+# AWS는 계정당 같은 URL의 provider를 1개만 허용해서, 이미 있는데 또 만들려고
+# 하면 EntityAlreadyExists 에러로 apply 전체가 실패해버린다 - 그걸 막는 용도.
+# ⚠️ 완전한 해결책은 아님: steam-insight 같은 다른 팀이 "거의 동시에" apply를
+# 돌리면 확인 시점과 생성 시점 사이 찰나에 여전히 부딪힐 수 있다. 근본적으로는
+# create_github_oidc_provider를 계속 false로 두는 게 맞다 (terraform.tfvars 참고).
+# ─────────────────────────────────────────────
+data "external" "oidc_provider_exists" {
+  program = ["bash", "-c", <<-EOT
+    aws iam get-open-id-connect-provider \
+      --open-id-connect-provider-arn "${local.github_actions_oidc_provider_arn}" \
+      >/dev/null 2>&1 \
+      && echo '{"exists":"true"}' \
+      || echo '{"exists":"false"}'
+  EOT
+  ]
+}
+
+# ─────────────────────────────────────────────
 # oidc PROVIDER 생성. IAM Role을 이용하여 Github action을 사용하도록 신뢰연결
 # ─────────────────────────────────────────────
 # GitHub oidc PROVIDER 생성
 resource "aws_iam_openid_connect_provider" "github_actions" {
-  count = var.enable_github_actions_ci && var.create_github_oidc_provider ? 1 : 0
+  count = (
+    var.enable_github_actions_ci &&
+    var.create_github_oidc_provider &&
+    data.external.oidc_provider_exists.result.exists == "false"
+  ) ? 1 : 0
 
   url = "https://token.actions.githubusercontent.com" # 발급처 주소
   # sts : IAM Role의 임시 자격 증명 발급 서비스명
-  client_id_list = ["sts.amazonaws.com"] # aws sts 사용 목적으로 발급한다 
+  client_id_list = ["sts.amazonaws.com"] # aws sts 사용 목적으로 발급한다
 
   tags = {
     Name = "github-actions-oidc"
