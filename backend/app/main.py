@@ -32,8 +32,14 @@ OVERSEAS_INDEX_CODES = {
 }
 INDEX_CODES = {**DOMESTIC_INDEX_CODES, **OVERSEAS_INDEX_CODES}
 
+# /api/v1/index/series 콜드스타트 폴백 전용 — 그 외에는 아래 _index_snapshot을 쓴다.
 _index_cache = TTLCache(maxsize=len(INDEX_CODES), ttl=settings.price_cache_ttl)
 _summary_state = {"text": None, "generated_at": None}
+
+# 요청마다 KIS를 직접 부르는 대신, 스케줄러가 주기적으로 미리 갱신해 여기 저장하고
+# 엔드포인트는 이 스냅샷만 읽는다. 사용자 트래픽량이 KIS 호출 빈도에 영향을 안 주게
+# 분리해서, 페이지 로드가 몰려도 KIS TPS 제한에 안 걸리게 하기 위함.
+_index_snapshot: dict[str, dict] = {}
 
 
 @cached(_index_cache)
@@ -41,6 +47,39 @@ def _fetch_index_price(name: str) -> dict:
     if name in DOMESTIC_INDEX_CODES:
         return get_index_price(DOMESTIC_INDEX_CODES[name])
     return get_overseas_index_price(OVERSEAS_INDEX_CODES[name])
+
+
+def _extract_price_fields(code: str, data: dict) -> dict:
+    if code in DOMESTIC_INDEX_CODES:
+        output = data.get("output1") or data.get("output") or {}
+        if isinstance(output, list):
+            output = output[0] if output else {}
+        return {
+            "price": output.get("bstp_nmix_prpr"),
+            "change": output.get("bstp_nmix_prdy_vrss"),
+            "change_rate": output.get("bstp_nmix_prdy_ctrt"),
+        }
+    output = data.get("output1") or {}
+    return {
+        "price": output.get("ovrs_nmix_prpr"),
+        "change": output.get("ovrs_nmix_prdy_vrss"),
+        "change_rate": output.get("prdy_ctrt"),
+    }
+
+
+def _refresh_index_snapshot():
+    """모든 지수를 순차적으로 갱신해 _index_snapshot에 저장한다.
+       개별 지수가 실패해도 나머지는 계속 진행하고, 실패한 지수는 마지막으로
+       성공한 값을 그대로 둔다(끊기지 않고 약간 오래된 값을 보여주는 게 낫다)."""
+    for name in INDEX_CODES:
+        try:
+            if name in DOMESTIC_INDEX_CODES:
+                data = get_index_price(DOMESTIC_INDEX_CODES[name])
+            else:
+                data = get_overseas_index_price(OVERSEAS_INDEX_CODES[name])
+            _index_snapshot[name] = _extract_price_fields(name, data)
+        except Exception:
+            logger.exception("지수 스냅샷 갱신 실패(%s) — 이전 값 유지", name)
 
 
 @app.get("/health/live")
@@ -58,33 +97,17 @@ def health_ready(response: Response):
 
 
 @app.get("/api/v1/index")
-def index_price(code: str = "KOSPI"):
+def index_price(code: str = "KOSPI", *, response: Response):
     if code not in INDEX_CODES:
         raise HTTPException(status_code=400, detail=f"code는 {list(INDEX_CODES)} 중 하나여야 합니다")
-    try:
-        data = _fetch_index_price(code)
-    except Exception as exc:
-        logger.warning("KIS 조회 실패(%s): %s", code, exc)
-        raise HTTPException(status_code=502, detail="KIS API 조회 실패") from exc
 
-    if code in DOMESTIC_INDEX_CODES:
-        output = data.get("output1") or data.get("output") or {}
-        if isinstance(output, list):
-            output = output[0] if output else {}
-        price, change, change_rate = (
-            output.get("bstp_nmix_prpr"),
-            output.get("bstp_nmix_prdy_vrss"),
-            output.get("bstp_nmix_prdy_ctrt"),
-        )
-    else:
-        output = data.get("output1") or {}
-        price, change, change_rate = (
-            output.get("ovrs_nmix_prpr"),
-            output.get("ovrs_nmix_prdy_vrss"),
-            output.get("prdy_ctrt"),
-        )
+    snap = _index_snapshot.get(code)
+    if snap is None:
+        # 기동 직후 첫 스케줄 갱신이 아직 안 끝난 극히 짧은 순간에만 발생.
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {"status": "not_ready", "reason": "지수 스냅샷을 아직 준비 중입니다"}
 
-    return {"code": code, "price": price, "change": change, "change_rate": change_rate}
+    return {"code": code, **snap}
 
 
 def _parse_intraday_points(data: dict) -> list[dict]:
@@ -150,11 +173,12 @@ def trigger_summary_batch():
 
 
 def _run_summary_batch():
-    """지수 시세를 모아 Bedrock으로 시장 요약을 생성해 메모리에 캐시한다.
+    """지수 스냅샷(_index_snapshot)을 근거로 Bedrock 시장 요약을 생성해 메모리에 캐시한다.
        요청 시점이 아니라 스케줄러가 주기적으로(1일 1회) 미리 실행한다."""
     try:
-        snapshots = {name: _fetch_index_price(name) for name in INDEX_CODES}
-        _summary_state["text"] = generate_market_summary(snapshots)
+        if not _index_snapshot:
+            raise RuntimeError("지수 스냅샷이 아직 비어있음 — _refresh_index_snapshot 먼저 필요")
+        _summary_state["text"] = generate_market_summary(dict(_index_snapshot))
         _summary_state["generated_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         logger.info("시장 요약 배치 완료")
     except Exception:
@@ -166,16 +190,19 @@ scheduler = BackgroundScheduler()
 
 @app.on_event("startup")
 def on_startup():
+    scheduler.add_job(_refresh_index_snapshot, "interval", minutes=2, id="index_snapshot")
     scheduler.add_job(_run_summary_batch, "interval", hours=24, id="market_summary")
     scheduler.add_job(_poll_intraday_history, "interval", minutes=10, id="intraday_poll")
     scheduler.start()
-    logger.info("스케줄러 시작 (시장 요약 24시간마다, 분봉 적재 10분마다)")
-    # 두 배치가 기동 직후 동시에 KIS를 호출하면 토큰 발급이 겹쳐 실패할 수 있어 살짝 어긋나게 실행
+    logger.info("스케줄러 시작 (지수 스냅샷 2분마다, 시장 요약 24시간마다, 분봉 적재 10분마다)")
+    # 배치들이 기동 직후 동시에 KIS를 호출하면 토큰 발급이 겹쳐 실패할 수 있어 살짝 어긋나게 실행.
+    # 지수 스냅샷을 제일 먼저 채워야 요약 배치가 빈 스냅샷으로 실패하지 않는다.
     now = datetime.datetime.now()
+    scheduler.add_job(_refresh_index_snapshot, "date", run_date=now, id="index_snapshot_initial")
     scheduler.add_job(_poll_intraday_history, "date", run_date=now, id="intraday_poll_initial")
     scheduler.add_job(
         _run_summary_batch, "date",
-        run_date=now + datetime.timedelta(seconds=20), id="market_summary_initial",
+        run_date=now + datetime.timedelta(seconds=30), id="market_summary_initial",
     )
 
 
