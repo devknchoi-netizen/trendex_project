@@ -132,6 +132,12 @@
     .lrow .c-name{grid-area:a;} .lrow .c-price{grid-area:b;}
     .filters .fg{flex:1;min-width:44%;}
   }
+  .tm-wrap{position:relative;width:100%;height:340px;}
+  .tm-cell{position:absolute;border-radius:5px;color:#fff;padding:9px 11px;overflow:hidden;cursor:pointer;transition:.12s;}
+  .tm-cell:hover{outline:2px solid rgba(255,255,255,.6);outline-offset:-2px;}
+  .tm-cell.on{outline:2px solid #5a63ff;outline-offset:-2px;}
+  .tm-cell .cn{font-size:13px;font-weight:800;}
+  .tm-cell .cc{font-size:12px;font-weight:700;opacity:.95;position:absolute;bottom:8px;left:11px;}
 </style>
 </head>
 <body>
@@ -189,6 +195,15 @@
 </div>
 
 <script>
+// 자산군/분류 탭을 반복 클릭하면 그 안의 Plotly 차트(막대/트리맵)를 담고 있던
+// div를 el.innerHTML=... 로 통째로 갈아치우는 곳이 많다. Plotly.purge() 없이
+// 컨테이너를 지우면 Plotly가 내부적으로 만든 hover 레이어/리스너가 고아 상태로
+// 남을 수 있고, 이게 트리맵 등을 다시 hover할 때 엉뚱한 위치에 빈 박스가 뜨는
+// 문제의 원인으로 보인다. innerHTML을 갈아치우기 직전에 항상 이걸 먼저 부른다.
+function purgePlotlyIn(el){
+  if(typeof Plotly==='undefined' || !el) return;
+  el.querySelectorAll('.js-plotly-plot').forEach(gd => { try{ Plotly.purge(gd); }catch(e){} });
+}
 /* ================= DATA ================= */
 // 정적 폴백값 — 렌더 뼈대용(차트 헬퍼가 참조). 화면 표시값은 API 성공 시에만 씀
 let _stockLoaded = false;   // /api/stock-class 로드 성공 여부 (실패 시 '로딩 중' 안내 표시)
@@ -227,6 +242,7 @@ const SUB_COLORS={'장기':'#5a63ff','중기':'#22b26b','단기':'#f0961e'};
 
 // 단일 시리즈 막대 — 부호별 색, 클릭 시 선택 막대 강조 + pick
 function renderBarChart(el, arr, opts={}){
+  purgePlotlyIn(el);
   el.innerHTML=`<div class="sub" style="margin-bottom:4px;">${opts.caption||''}</div><div class="plotdiv"></div>`;
   plotBar(el.querySelector('.plotdiv'), arr, (opts.clickable&&opts.pickType)?opts.pickType:null, el);
 }
@@ -261,32 +277,54 @@ async function loadTreemapSector(){
   catch(e){ sectorTM=SECTORS.map(s=>({name:s.n, value:1e9+Math.abs(s.c)*1e9, change:s.c})); }
   return sectorTM;
 }
+// 순자산총액(value) 비례 면적으로 사각형 배치 (squarified treemap) — etf_dashboard.html과 동일 로직.
+// Plotly treemap 트레이스는 flat 데이터에서도 화면 전체를 덮는 보이지 않는 루트 노드를
+// 만들어 타일 사이 여백에서 값 없는 hover 박스가 뜨는 문제가 있어서(여러 옵션으로도 해결 안 됨),
+// 순수 DOM(절대좌표 div) + 브라우저 네이티브 title 툴팁으로 대체 — 유령 박스 자체가 불가능해짐.
+function squarifyE(items, W, H){
+  const total=items.reduce((s,i)=>s+i.value,0) || 1;
+  const scale=(W*H)/total;
+  const nodes=items.map(i=>({...i, area:i.value*scale}));
+  const worst=(row, side, sum)=>{ const t=sum/side; let w=0;
+    for(const c of row){ const len=c.area/t; w=Math.max(w, Math.max(t/len, len/t)); } return w; };
+  const out=[]; let x=0,y=0,w=W,h=H,i=0;
+  while(i<nodes.length){
+    const side=Math.min(w,h); let row=[], sum=0, best=Infinity, j=i;
+    while(j<nodes.length){
+      const test=row.concat(nodes[j]), ts=sum+nodes[j].area, wst=worst(test,side,ts);
+      if(row.length===0 || wst<=best){ row=test; sum=ts; best=wst; j++; } else break;
+    }
+    const thick=sum/side;
+    if(w>=h){ let cy=y; for(const c of row){ const ch=c.area/thick; out.push({...c,x,y:cy,w:thick,h:ch}); cy+=ch; } x+=thick; w-=thick; }
+    else    { let cx=x; for(const c of row){ const cw=c.area/thick; out.push({...c,x:cx,y,w:cw,h:thick}); cx+=cw; } y+=thick; h-=thick; }
+    i=j;
+  }
+  return out;
+}
 function plotTreemap(div, items, pickType){
-  if(typeof Plotly==='undefined'){ div.innerHTML='<div class="sub" style="padding:24px">Plotly 로드 실패 — localhost:8080에서 열어주세요.</div>'; return; }
-  const trace={ type:'treemap',
-    labels:items.map(d=>d.name), parents:items.map(()=>''), values:items.map(d=>d.value),
-    marker:{ colors:items.map(d=>tmColorE(d.change)), line:{width:1.5, color:'#ffffff'} },
-    customdata:items.map(d=>(d.change>=0?'▲':'▼')+' '+Math.abs(d.change).toFixed(1)+'%'),
-    texttemplate:'<b>%{label}</b><br>%{customdata}', textposition:'top left',
-    textfont:{ color:items.map(d=>tmTextE(d.change)), size:13, family:"'Apple SD Gothic Neo',sans-serif" },
-    // Plotly 트리맵 hover가(hovertext+maxdepth+pathbar 조합으로도) 계속 빈 박스를
-    // 띄워서, hover 자체를 끔. 이름/등락률은 타일 위에 항상 표시되니 정보 손실 적음
-    // (etf_dashboard.html과 동일 결정).
-    hoverinfo:'skip',
-    tiling:{pad:3}, sort:true,
-    pathbar:{visible:false}, maxdepth:1 };
-  const layout={ margin:{l:0,r:0,t:0,b:0}, height:340, paper_bgcolor:'rgba(0,0,0,0)', font:{family:"'Apple SD Gothic Neo',sans-serif"} };
-  Plotly.newPlot(div,[trace],layout,{displayModeBar:false,responsive:true});
-  if(pickType) div.on('plotly_click', ev=>{
-    if(!ev.points||!ev.points[0]) return; const lbl=ev.points[0].label;
-    Plotly.restyle(div, {'marker.colors':[ items.map(d=> d.name===lbl ? '#5a63ff' : tmColorE(d.change)) ]});
-    pick(pickType, lbl);
-  });
+  div.classList.add('tm-wrap');
+  const W=div.clientWidth||1000, H=340;
+  div.innerHTML=squarifyE(items, W, H).map(t=>{
+    const up=t.change>=0;
+    const showName=t.w>=34 && t.h>=26, showPct=t.w>=54 && t.h>=52;
+    const fs=(t.w<70||t.h<46)?11:13;
+    const title=`${t.name} · 순자산 ${Math.round(t.value).toLocaleString()} · ${up?'▲':'▼'} ${Math.abs(t.change).toFixed(1)}%`;
+    return `<div class="tm-cell" title="${title}" data-name="${t.name}"
+        style="left:${t.x}px;top:${t.y}px;width:${Math.max(0,t.w-4)}px;height:${Math.max(0,t.h-4)}px;background:${tmColorE(t.change)};color:${tmTextE(t.change)}">
+      ${showName?`<div class="cn" style="font-size:${fs}px">${t.name}</div>`:''}
+      ${showPct?`<div class="cc">${up?'▲':'▼'} ${Math.abs(t.change).toFixed(1)}%</div>`:''}</div>`;
+  }).join('');
+  if(pickType) div.querySelectorAll('.tm-cell').forEach(cellEl => cellEl.addEventListener('click', () => {
+    div.querySelectorAll('.tm-cell').forEach(c=>c.classList.remove('on'));
+    cellEl.classList.add('on');
+    pick(pickType, cellEl.dataset.name);
+  }));
 }
 function setSectorView(v){ sectorView=v; renderSectorView(); }
 function renderSectorView(){
   if(window._initView){ sectorView=(window._initView==='treemap')?'treemap':'bar'; window._initView=null; }
   const el=document.getElementById('clsContent');
+  purgePlotlyIn(el);
   el.innerHTML=`<div class="row between" style="align-items:center;margin-bottom:6px;gap:8px;">
       <span class="sub">업종을 클릭하면 해당 ETF만 필터링됩니다.</span>
       <div class="tabs" id="secToggle" style="margin:0;">
@@ -301,6 +339,7 @@ function renderSectorView(){
 
 // 채권 그룹막대 — 중분류 그룹 안에 소분류(장기/중기/단기)
 function renderBondChart(el, items){
+  purgePlotlyIn(el);
   el.innerHTML=`<div class="sub" style="margin-bottom:4px;">채권 중분류·소분류별 평균 등락률 (x: 중분류 · y: 등락률 %)</div><div class="plotdiv"></div>`;
   const div=el.querySelector('.plotdiv');
   if(typeof Plotly==='undefined'){ el.innerHTML='<div class="sub" style="padding:24px">Plotly 로드 실패 — localhost:8080에서 열어주세요.</div>'; return; }
@@ -327,6 +366,7 @@ function renderBondChart(el, items){
 
 // 계층형(소분류가 중분류마다 다름) — multicategory x축 [중분류, 소분류], 단일 trace
 function renderMaterialChart(el, items, title){
+  purgePlotlyIn(el);
   el.innerHTML=`<div class="sub" style="margin-bottom:4px;">${title||'중분류·소분류별 평균 등락률'} (x: 중분류 &gt; 소분류)</div><div class="plotdiv"></div>`;
   const div=el.querySelector('.plotdiv');
   if(typeof Plotly==='undefined'){ el.innerHTML='<div class="sub" style="padding:24px">Plotly 로드 실패 — localhost:8080에서 열어주세요.</div>'; return; }
@@ -520,6 +560,7 @@ Object.keys(TYPEOF).forEach(k=>{const b=document.createElement('button');b.class
 function renderCls(){
   document.querySelectorAll('#clsTabs .tab').forEach(b=>b.classList.toggle('active',b.dataset.k===selCls));
   const el=document.getElementById('clsContent'); el.classList.remove('fade'); void el.offsetWidth; el.classList.add('fade');
+  purgePlotlyIn(el);
   if(!_stockLoaded) el.innerHTML='<div class="sub" style="padding:40px 24px;text-align:center;line-height:1.7;color:#8a90a2;">데이터를 불러오는 중입니다…<br>연결이 안 되면 <b>http://localhost:8080</b> 에서 열어주세요.</div>';
   else if(selCls==='지역별') el.innerHTML=mapHTML();                                // 지도(SVG) 유지
   else if(selCls==='업종별') renderSectorView();   // 막대/트리맵 토글
