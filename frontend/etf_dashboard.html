@@ -124,6 +124,12 @@
   .cell:hover{outline:2px solid rgba(255,255,255,.6);outline-offset:-2px;}
   .cell .cn{font-size:13px;font-weight:800;}
   .cell .cc{font-size:12px;font-weight:700;opacity:.95;position:absolute;bottom:8px;left:11px;}
+  /* 트리맵 커스텀 툴팁 — 브라우저 네이티브 title은 몇 초 지나면 마우스를 안 움직여도
+     자동으로 사라져서, 계속 호버 중인데 툴팁만 없어지는 것처럼 보임. 대신 마우스를
+     따라다니는 이 div를 JS로 직접 켜고 끈다(hover 중엔 항상 떠 있음). */
+  .tm-tip{position:fixed;z-index:50;pointer-events:none;background:#1f2433;color:#fff;font-size:12px;
+    line-height:1.5;padding:7px 10px;border-radius:8px;box-shadow:0 6px 18px rgba(0,0,0,.25);
+    white-space:nowrap;display:none;}
 
   .full{grid-column:1 / -1;}
   @media(max-width:1200px){.grid2,.grid3{grid-template-columns:1fr;}.idxcard{grid-template-columns:1fr;}
@@ -131,6 +137,7 @@
 </style>
 </head>
 <body>
+<div class="tm-tip" id="tmTip"></div>
 <div class="wrap">
 
   <!-- ===== TOP: INDEX + MAP ===== -->
@@ -373,6 +380,22 @@ function squarify(items, W, H){
   }
   return out;
 }
+// 값 차이가 워낙 크면(예: 1등이 꼴찌의 1만 배) squarify가 꼴찌 쪽에 라벨도
+//못 보일 만큼 작은 조각을 여러 개 만들어서 지저분해진다. 한 번 배치해보고,
+// 이름을 못 보여줄 만큼 작은 항목들만 "그 외 N개" 하나로 합쳐서 다시 배치한다
+// (고정 임계값이 아니라 실제 렌더 크기 기준이라 그날그날 데이터 분포가 달라도 안정적).
+function consolidateSmall(items, W, H, minW=34, minH=26){
+  if(items.length<=1) return items;
+  const laid=squarify(items, W, H);
+  const tinyNames=new Set(laid.filter(t=>t.w<minW||t.h<minH).map(t=>t.name));
+  if(tinyNames.size<=1) return items;   // 하나만 작으면 굳이 합칠 필요 없음
+  const kept=items.filter(it=>!tinyNames.has(it.name));
+  const merged=items.filter(it=>tinyNames.has(it.name));
+  const mergedValue=merged.reduce((s,i)=>s+i.value,0);
+  const mergedChange=mergedValue? merged.reduce((s,i)=>s+i.value*i.change,0)/mergedValue : 0;
+  kept.push({name:`그 외 ${merged.length}개`, value:mergedValue, change:mergedChange, synthetic:true});
+  return kept;
+}
 let tmData=[];
 async function loadTreemap(by, btn){
   if(btn){ document.querySelectorAll('#tmToggle button').forEach(b=>b.classList.remove('active')); btn.classList.add('active'); }
@@ -396,15 +419,38 @@ function renderTreemap(){
   if(!tmData.length) return;
   renderTreemapSVG(box);
 }
+// 마우스를 따라다니는 커스텀 툴팁 — mouseenter에서 켜고 mousemove로 계속 따라가다가
+// mouseleave에서 끈다. 순수 로컬 DOM 상태라(Plotly처럼 내부적으로 뭘 더 만들지 않음)
+// hover 중엔 절대 안 사라지고, 벗어나면 반드시 사라진다.
+function tmTipShow(ev, html){
+  const tip=document.getElementById('tmTip');
+  tip.innerHTML=html; tip.style.display='block';
+  tmTipMove(ev);
+}
+function tmTipMove(ev){
+  const tip=document.getElementById('tmTip');
+  if(tip.style.display!=='block') return;
+  const pad=14, w=tip.offsetWidth, h=tip.offsetHeight;
+  let x=ev.clientX+pad, y=ev.clientY+pad;
+  if(x+w>window.innerWidth) x=ev.clientX-w-pad;
+  if(y+h>window.innerHeight) y=ev.clientY-h-pad;
+  tip.style.left=x+'px'; tip.style.top=y+'px';
+}
+function tmTipHide(){ document.getElementById('tmTip').style.display='none'; }
+
 function renderTreemapSVG(box){
   const W=box.clientWidth, H=box.clientHeight;
   if(!W) return;
-  box.innerHTML=squarify(tmData, W, H).map(t=>{
+  const items=consolidateSmall(tmData, W, H);
+  box.innerHTML=squarify(items, W, H).map(t=>{
     const up=t.change>=0;
     const showName=t.w>=34 && t.h>=26, showPct=t.w>=54 && t.h>=52;
     const fs=(t.w<70||t.h<46)?11:13;
-    const title=`${t.name} · 순자산 ${Math.round(t.value).toLocaleString()} · ${up?'▲':'▼'} ${Math.abs(t.change).toFixed(1)}%`;
-    return `<div class="cell" title="${title}" data-name="${t.name}" onclick="goTreemapSector(this.dataset.name)" style="left:${t.x}px;top:${t.y}px;width:${Math.max(0,t.w-4)}px;height:${Math.max(0,t.h-4)}px;background:${tmColor(t.change)};color:${tmTextColor(t.change)}">
+    const tip=`<b>${t.name}</b><br>순자산 ${Math.round(t.value).toLocaleString()}<br>${up?'▲':'▼'} ${Math.abs(t.change).toFixed(1)}%`;
+    const click=t.synthetic? '' : ` onclick="goTreemapSector(this.dataset.name)"`;
+    return `<div class="cell" data-name="${t.name}"${click}
+      onmouseenter="tmTipShow(event, '${tip.replace(/'/g,"\\'")}')" onmousemove="tmTipMove(event)" onmouseleave="tmTipHide()"
+      style="left:${t.x}px;top:${t.y}px;width:${Math.max(0,t.w-4)}px;height:${Math.max(0,t.h-4)}px;background:${tmColor(t.change)};color:${tmTextColor(t.change)};cursor:${t.synthetic?'default':'pointer'}">
       ${showName?`<div class="cn" style="font-size:${fs}px">${t.name}</div>`:''}
       ${showPct?`<div class="cc">${up?'▲':'▼'} ${Math.abs(t.change).toFixed(1)}%</div>`:''}</div>`;
   }).join('');
