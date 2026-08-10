@@ -447,6 +447,9 @@ function conRow(s){
 function conEmpty(msg){
   return `<div class="lrow"><div class="nm" style="color:var(--muted);font-weight:700">${msg}</div><div></div><div></div></div>`;
 }
+function conNotice(msg){
+  return `<div class="lrow" style="background:#fff8e6"><div class="nm" style="color:#8a6d1f;font-weight:700;font-size:12.5px">⚠ ${msg}</div><div></div><div></div></div>`;
+}
 async function loadStocks(){
   const body=document.getElementById('conListBody');
   // 구성종목이 해외 종목이면 KIS 국내 구성종목 API로는 원천적으로 조회가 안 되니
@@ -461,7 +464,12 @@ async function loadStocks(){
     const d=await res.json(); const items=(d.items||[]).filter(x=>x.종목명);
     if(!items.length) throw 0;
     items.sort((a,b)=>(b.비중||0)-(a.비중||0));
-    body.innerHTML=items.map(conRow).join('');
+    // 국내+해외 혼합 ETF는 KIS 구성종목 API가 국내 보유분만 알아서, 해외 보유분이
+    // 통째로 빠진 채 국내분 비중이 그대로(예: 100%로) 나온다 — 오해 소지가 커서 경고.
+    const notice = (ETF_DETAIL && ETF_DETAIL.underlying_market === '국내&해외')
+      ? conNotice('국내 보유분만 표시됩니다 — 해외 보유분은 KIS 구성종목 API가 지원하지 않아 실제 비중과 다를 수 있어요')
+      : '';
+    body.innerHTML=notice + items.map(conRow).join('');
   }catch(e){
     body.innerHTML=conEmpty('구성종목 정보를 불러오지 못했습니다');
   }
